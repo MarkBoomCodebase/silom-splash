@@ -4,6 +4,7 @@
 *.webp binary
 *.mp3 binary
 *.ttf binary
+studio/previews/silom-creator/assets/Rules.ts text eol=lf
 # Preserve the notices as packaged in the Sunlight web release.
 LICENSE-LilitaOne.txt text eol=lf
 LICENSE-DragonBones.txt text eol=crlf

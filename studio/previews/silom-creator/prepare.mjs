@@ -6,11 +6,9 @@ const path = n => fileURLToPath(new URL(n,import.meta.url))
 const text = name => readFileSync(path(name),'utf8').replaceAll('\r\n','\n')
 const check = process.argv.includes('--check')
 function emit(file,content) {
-  if(check){
-    if(!existsSync(file)||readFileSync(file,'utf8').replaceAll('\r\n','\n')!==content)
-      throw Error('Missing or stale generated asset: '+file+'. Run npm run sync.')
-    return
-  }
+  // Leave unchanged files alone so Creator does not reimport them on every build.
+  if(existsSync(file)&&readFileSync(file,'utf8').replaceAll('\r\n','\n')===content)return
+  if(check)throw Error('Missing or stale generated asset: '+file+'. Run npm run sync.')
   writeFileSync(file,content)
 }
 const shared=['Odds','Rules','BuyRules','demo'].map(file=>text('../silom/'+file+'.mjs')
