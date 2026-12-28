@@ -10,7 +10,7 @@ Run commands from the repository root. Start with [CLAUDE.md](../CLAUDE.md) for 
 | Repack rules, SFX and BGM | Node.js | `npm run sync` then `npm test` |
 | Build the game | Windows with Cocos Creator 3.8.8 | `npm run build` then `npm start` |
 | Test the local export | Chrome and `npm ci` | `npm run qa -- spin` |
-| Test the published reference without Creator | Chrome and `npm ci` | `npm run qa -- spin https://silom-splash-demo.jkripper62.workers.dev/` |
+| Test the published reference without Creator | Chrome and `npm ci` | `npm run qa -- spin https://silom-splash-demo.pulse-arcade.workers.dev/` |
 | Rebuild artwork or character rigs | `npm ci` then `npm run setup:art` | Follow the [asset workflow](#asset-workflow) |
 
 On hosts without Chrome, install the Playwright browser with `npx playwright install chromium` after `npm ci`. Set `SILOM_BROWSER=chromium` in the environment for the QA and art commands. In PowerShell use `$env:SILOM_BROWSER = 'chromium'`. The game requires WebGL.
