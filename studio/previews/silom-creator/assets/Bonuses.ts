@@ -433,7 +433,7 @@ export class Bonuses {
         k.tick(()=>{
             if(!s.open||settled)return
             if(k.calm)return
-            const beat=Math.floor(s.t*(started?9:2.6))
+            const beat=Math.floor(s.t*(started?5:2.6))
             lamps.forEach((n,i)=>{
                 k.alpha(n,(i+beat)%2?210:40)
             })

@@ -210,6 +210,8 @@ export class Reels {
         if(!outcome)return
         this.borders.active=false
         this.settle()
+        // A new round counts its own medals.
+        this.pops.forEach(p=>k.remove(p.n));this.pops=[]
         this.winHold=0;this.lastRank=-1
         this.ticks=0;this.delivered=false;this.dim=0
         this.rolling=outcome;this.elapsed=0;this.fast=g.turbo;this.stop=[];this.lastStop=-1
@@ -316,7 +318,7 @@ export class Reels {
         const k=this.k
         for(let j=this.flying.length-1;j>=0;j--){
             const f=this.flying[j],i=f.i
-            f.t+=dt*(this.fast?1.72:1)
+            f.t+=dt*(this.g.turbo?3:this.fast?1.9:1)
             if(f.t<0)continue
             // It swells toward the player, then shoots into its bowl.
             const tx=135+i*240,rise=smooth(f.t/.24),u=clamp((f.t-.24)/.44)
@@ -384,7 +386,8 @@ export class Reels {
         if(!out.points){this.note(out.plans.length?'BONUS UNLOCKED!':'243 WAYS  ·  9 CREDITS PER SPIN');return}
         const ways=out.wins.reduce((s:number,w:any)=>s+w.ways,0)
         const best=out.wins.reduce((a:any,w:any)=>w.amount>a.amount?w:a)
-        this.waysText='   ·   '+best.symbol.toUpperCase()+' x'+best.length+'   ·   '+ways+(ways===1?' WAY':' WAYS')
+        // Several symbols can win together. Name one only when it won alone.
+        this.waysText='   ·   '+(out.wins.length>1?out.wins.length+' SYMBOLS':best.symbol.toUpperCase()+' x'+best.length)+'   ·   '+ways+(ways===1?' WAY':' WAYS')
         this.countAt=0
         this.note('WIN   0.00'+this.waysText)
         this.pool.active=true
