@@ -3,6 +3,12 @@
 !/.gitignore
 !/.gitattributes
 !/README.md
+!/CLAUDE.md
+!/package.json
+!/package-lock.json
+!/docs/
+/docs/*
+!/docs/*.md
 !/studio/
 /studio/*
 !/studio/previews/
@@ -49,14 +55,26 @@
 /studio/qa/*
 !/studio/qa/native*.mjs
 !/studio/qa/native*.cjs
+!/studio/qa/*.test.mjs
 !/studio/qa/played-1000.cjs
 !/studio/qa/verify-cocos-play.mjs
 /studio/tools/*
 !/studio/tools/motion-kit/
+# Keep the upstream kit's unrelated demo art and standalone examples local.
+/studio/tools/motion-kit/examples/
+/studio/tools/motion-kit/samples/
+/studio/tools/motion-kit/game-player/
+/studio/tools/motion-kit/preview.py
+/studio/tools/motion-kit/out/
 
 node_modules/
 .env
 .env.*
+.dev.vars*
+.npmrc
+*.local.*
+*.p12
+*.pfx
 *.key
 *.pem
 *.log

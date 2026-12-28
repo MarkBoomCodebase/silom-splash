@@ -19,7 +19,7 @@ const regions=[
 ]
 const atlas={name:'Festival',imagePath:'festival_tex.webp',width:944,height:700,
   SubTexture:regions.map(([name,x,y,width,height])=>({name,x,y,width,height}))}
-const browser=await chromium.launch({channel:'chrome',headless:true})
+const browser=await chromium.launch({channel:process.env.SILOM_BROWSER||'chrome',headless:true})
 let sheet
 try {
   const page=await browser.newPage()

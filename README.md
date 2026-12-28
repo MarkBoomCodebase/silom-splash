@@ -4,6 +4,22 @@
 
 [เล่นเกมบน Cloud](https://silom-splash-demo.jkripper62.workers.dev/?v=sunlight-bedd1aaa) · [ดาวน์โหลดเกมสำหรับเล่นในเครื่อง](https://github.com/MarkBoomCodebase/silom-splash/releases/latest) · [เปิดดูซอร์ส Cocos](studio/previews/silom-creator/)
 
+## พัฒนาต่อด้วย Claude
+
+เปิดรีโพซิทอรีนี้ที่โฟลเดอร์รากเพื่อให้ Claude เห็น [CLAUDE.md](CLAUDE.md) และ [คู่มือนักพัฒนา](docs/development.md) พร้อมกับไฟล์กติกาและโครงตัวละคร ใช้ [ZIP ซอร์สทั้งหมดจาก main](https://github.com/MarkBoomCodebase/silom-splash/archive/refs/heads/main.zip) หรือโคลนด้วย Git
+
+```sh
+git clone https://github.com/MarkBoomCodebase/silom-splash.git
+cd silom-splash
+npm test
+```
+
+ใช้ Node.js 22 ขึ้นไป ชุดทดสอบนี้ตรวจวิธีชนะ โบนัส เครดิต กติกาที่สร้างให้ Cocos เสียง และโครง DragonBones ได้ทันที เครื่องที่ไม่มี Cocos ก็ตรวจส่วนนี้ได้
+
+ตัวอย่างคำสั่งสำหรับ Claude เมื่อเริ่มงาน
+
+> อ่าน CLAUDE.md แล้วรัน npm test ก่อนแก้ ตรวจฉากและไฟล์ต้นทางของส่วนที่ต้องแก้ รักษากติกาเดิมและข้อความในเกมเป็นภาษาอังกฤษ เมื่อเสร็จให้สรุปไฟล์ที่เปลี่ยน ผลทดสอบ และส่วนที่ยังไม่ได้ตรวจจากบิลด์จริง
+
 ## เล่นในเครื่อง
 
 ดาวน์โหลดไฟล์ `Silom-Splash-web-mobile.zip` ในหน้า Releases แล้วแตกไฟล์ ติดตั้ง Node.js และเปิด `Play Silom Splash.cmd` บน Windows หรือใช้ `node serve.mjs` จากโฟลเดอร์ที่แตกไฟล์แล้วเปิด URL ที่แสดงในเทอร์มินัล กด Ctrl+C เพื่อหยุดเซิร์ฟเวอร์
@@ -14,17 +30,24 @@
 
 สร้างเว็บจากรากรีโพซิทอรีด้วย Node.js บน Windows หากติดตั้ง Creator ไว้นอกตำแหน่งมาตรฐาน ให้กำหนดตัวแปร `COCOS_CREATOR_388` เป็นพาธเต็มไปยัง `CocosCreator.exe`
 
-```powershell
-node studio/previews/silom-creator/build.mjs
-node studio/previews/silom-creator/serve.mjs
+```sh
+npm run build
+npm start
 ```
 
 บิลด์จะอยู่ใน `studio/previews/silom-creator/build/web-mobile` การสร้างบิลด์จะรวมกติกาและเสียงใหม่อัตโนมัติ แก้กติกาใน `studio/previews/silom` ที่ไฟล์ Odds.mjs, Rules.mjs, BuyRules.mjs และ demo.mjs เพราะระบบสร้าง Rules.ts ใหม่ทุกครั้ง
 
-## ตรวจสอบ
+## ตรวจเกมในเบราว์เซอร์
 
-```powershell
-node --test studio/previews/silom/ways.test.mjs studio/previews/silom/buy.test.mjs
+หลังสร้างบิลด์แล้ว ให้ติดตั้งเครื่องมือทดสอบที่รากรีโพซิทอรีและใช้ Chrome เพื่อทดสอบการเปิดเกม หมุนรีล แสง และเสียง
+
+```sh
+npm ci
+npm run qa -- spin
 ```
 
-การทดสอบหน้าจอเพิ่มเติมใช้ Chrome และ Playwright หลังสร้างบิลด์แล้วให้รัน `node studio/qa/native.mjs spin` ส่วน `studio/previews/dragonbones-lab` และ `studio/tools/motion-kit` ใช้เตรียมงานภาพและท่าทาง ดูรายละเอียดใน [คู่มือโครงการ](studio/previews/silom-creator/README.md)
+เปลี่ยน `spin` เป็น `practice` เพื่อลองโบนัสทั้งสามแบบ หรือ `purchase` เพื่อลองซื้อโบนัสด้วยเครดิตทดลอง ดู [วิธีสร้างภาพและท่าทาง](docs/development.md#asset-workflow) และ [แผนผังไฟล์ Cocos](studio/previews/silom-creator/README.md)
+
+## ไฟล์ประกาศสิทธิ์
+
+เก็บประกาศสิทธิ์ [DragonBones](studio/previews/dragonbones-lab/LICENSE-DragonBones.txt), [Lilita One](studio/previews/dragonbones-lab/LICENSE-LilitaOne.txt) และ [Kanit](studio/previews/dragonbones-lab/LICENSE-Kanit.txt) ไว้กับส่วนที่เกี่ยวข้อง เจ้าของโปรเจกต์ยังไม่ได้กำหนดไลเซนส์รวมสำหรับซอร์สและงานสร้างสรรค์ของเกม

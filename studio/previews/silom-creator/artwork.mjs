@@ -30,7 +30,7 @@ async function save(name, raster, quality=94) {
   if(!existsSync(dst)||!readFileSync(dst).equals(buf))writeFileSync(dst,buf)
   exported.add(name)
 }
-const browser = await chromium.launch({channel:'chrome',headless:true})
+const browser = await chromium.launch({channel:process.env.SILOM_BROWSER||'chrome',headless:true})
 try {
   const page = await browser.newPage({viewport:{width:800,height:820},deviceScaleFactor:2})
   page.on('pageerror',e=>console.error(e.message))

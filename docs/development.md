@@ -1,0 +1,60 @@
+# Developing Silom Splash
+
+Run commands from the repository root. Start with [CLAUDE.md](../CLAUDE.md) for the project conventions. The playable [Sunlight release](https://github.com/MarkBoomCodebase/silom-splash/releases/tag/sunlight-bedd1aaa) is a reference build. Use the full repository to edit the game.
+
+## Choose a workflow
+
+| Goal | Prerequisites | Commands |
+| --- | --- | --- |
+| Check rules and packaged resources | Node.js 22+ with npm | `npm test` |
+| Repack rules, SFX and BGM | Node.js | `npm run sync` then `npm test` |
+| Build the game | Windows with Cocos Creator 3.8.8 | `npm run build` then `npm start` |
+| Test the local export | Chrome and `npm ci` | `npm run qa -- spin` |
+| Test the published reference without Creator | Chrome and `npm ci` | `npm run qa -- spin https://silom-splash-demo.jkripper62.workers.dev/` |
+| Rebuild artwork or character rigs | `npm ci` then `npm run setup:art` | Follow the [asset workflow](#asset-workflow) |
+
+On hosts without Chrome, install the Playwright browser with `npx playwright install chromium` after `npm ci`. Set `SILOM_BROWSER=chromium` in the environment for the QA and art commands. In PowerShell use `$env:SILOM_BROWSER = 'chromium'`. The game requires WebGL.
+
+Open [silom-creator](../studio/previews/silom-creator/) in the editor to generate its local TypeScript configuration. Open `assets/Silom.scene` for previews. For an editor installed elsewhere, set `COCOS_CREATOR_388` to the full path of the 3.8.8 executable.
+
+The CLI runs the sync step, stages a copy in `%TEMP%/SilomSplash-388/project` and checks for Creator exit code 36. See `%TEMP%/SilomSplash-388/creator-build.log` on failure. The staging directory is shared across checkouts by default. Use a fresh checkout and distinct `TEMP` and `TMP` directory for parallel work or to rule out stale assets after renaming files. The final export is `studio/previews/silom-creator/build/web-mobile/`. The server prints a loopback URL and stops with Ctrl+C.
+
+## Runtime map
+
+The paths below start in [silom-creator/assets](../studio/previews/silom-creator/assets/).
+
+| Change | Start here | Verify |
+| --- | --- | --- |
+| Reels, gold piles, HUD | `Reels.ts` handles the spin, stops, coin flights and payout. `Game.ts` owns the round. | One debit, one landing, visible collection and no second spin during settlement |
+| Three earned bonuses | `Game.trigger` → `Story.ts` → `Shows.intro` → `Bonuses.play` → award → next queued bonus | Mali / red / Pick Bonus, Chang / blue / Free Games, Ton / green / Hold & Spin |
+| Buying a bonus | `Game.shop`, `Bonuses.ts`, shared `BuyRules.mjs` | Confirm price, collect once, inspect history. Practice leaves credit and history unchanged |
+| Title, win tiers and transitions | `Shows.ts` and `Game.change` | Wait for the transition lock to clear. Check skip and the next queued award |
+| Animation, light and audio | `Kit.ts`, `SilomCast.ts`, `Sound.ts`, `resources/Sunlight.effect`, `resources/Flight.effect` | Readable amounts, stationary camera, one synchronized cue per event |
+| Auto, help and history | `Panels.ts` and `Game.ts` | Stop auto, inspect the summary and replay a history detail |
+
+The scene uses a 750 × 1334 design with top-left coordinates in `Kit`. The 5 × 3 reel grid has 243 ways. `createTally` handles demo balances and history. Keep planning and credit arithmetic in [the shared rules](../studio/previews/silom/). The scene reads planned results. A skipped animation must reach the same settlement as a completed one.
+
+## Asset workflow
+
+Prepared assets are already tracked. Run only the exporters needed for the change. Review generated diffs and preserve existing `.meta` UUIDs.
+
+- **Cast** — edit [parts.mjs](../studio/previews/silom/cast/parts.mjs), `motion.mjs` or `powers.mjs` under `studio/previews/silom/cast`. Use `npm run rig:check` to inspect the baked clips. After pose or spring changes, install `studio/tools/motion-kit/requirements.txt` in a Python virtual environment, run `python studio/previews/silom/cast/bake.py`, then `npm run rig:build`. The latter writes both the source and runtime copies. Use `python studio/previews/silom/cast/bake.py --check` to check the bake without changing it.
+- **Art and Festival effects** — `npm run art:build` rebuilds textures from artwork inputs, exports the Festival DragonBones rig, then syncs generated resources. Inspect the result in the game with Chrome. The art tools use packages from both npm lockfiles.
+- **Water blaster** — run `node studio/previews/dragonbones-lab/build-art.mjs` after editing the Silom rig. Copy `silom_ske.json`, `silom_tex.json` and `silom_tex.webp` from that folder into `studio/previews/silom-creator/assets/resources/silom/`. Keep their existing metadata.
+- **Sound** — `Sound.ts` controls playback and levels. The optional `studio/previews/silom-creator/remix-coins.py` regenerates the effects from `silom/audio/sfx` using NumPy and FFmpeg with libmp3lame. It overwrites the prepared coin sounds. Run `npm run sync` after changing the prepared MP3s. Changes to the clip list also affect the audio assertions in `studio/qa/`.
+
+## Review a change
+
+Run `npm run qa -- <scenario>` after a build. The test starts its own server and writes screenshots to the OS temporary directory. Pass an explicit URL after the scenario to inspect an existing deployment.
+
+| Scenario | Coverage |
+| --- | --- |
+| `spin` | Title, Start, one reel spin, loaded light materials and audio playback |
+| `practice` | All three stories, intros, bonus actions, awards and return to base |
+| `purchase` | Three-power offer, confirmation, respin, award and history |
+| `menus` | Turbo auto, summary, help, audio settings and round details |
+| `stress` | 400 accelerated rounds with skips, useful for accounting checks only |
+
+For manual checks append `#review-pick`, `#review-free`, `#review-hold`, `#review-buy`, `#review-nice`, `#review-big`, `#review-mega` or `#review-super` to the game URL. Enter through START for audio checks. Use a normal spin to check payout behavior. The review shortcuts and `#watch` intentionally bypass normal play.
+
+When preparing a release, keep the export and launcher separate from the editable source and retain the bundled third-party notices. Check the build locally before any deployment. The repository contains no Cloudflare credentials.

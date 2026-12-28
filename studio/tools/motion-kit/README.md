@@ -1,5 +1,19 @@
 # Motion Kit: เครื่องมือขยับตัวละคร DragonBones
 
+## ใช้กับ Silom Splash
+
+สำหรับโปรเจกต์นี้ให้เริ่มที่ [ขั้นตอนสร้างท่าตัวละคร](../../../docs/development.md#asset-workflow) ชุดบน GitHub มีเครื่องมือที่ใช้กับเกม ส่วนตัวอย่างแมว มังกร โปรแกรมพรีวิว และ game-player ที่กล่าวถึงด้านล่างอยู่ในชุด Motion Kit ต้นฉบับ
+
+หลังติดตั้งแพ็กเกจ Python จาก `requirements.txt` และรัน `npm run setup:art` แล้ว ให้ตรวจจากรากรีโพซิทอรีด้วยคำสั่งต่อไปนี้
+
+```sh
+python studio/tools/motion-kit/test_motion.py
+python studio/previews/silom/cast/bake.py --check
+npm run rig:check
+```
+
+## เอกสารชุดต้นฉบับ
+
 คำนวณท่าใน Python แล้วเขียนเป็นคีย์ DragonBones 5.5 ธรรมดา เกมเล่นได้โดยไม่ต้องเพิ่มโค้ด (ยกเว้น Clipping) โค้ดเขียนเองทั้งหมด
 
 ## เริ่มใช้

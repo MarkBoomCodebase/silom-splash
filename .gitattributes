@@ -4,3 +4,6 @@
 *.webp binary
 *.mp3 binary
 *.ttf binary
+# Preserve the notices as packaged in the Sunlight web release.
+LICENSE-LilitaOne.txt text eol=lf
+LICENSE-DragonBones.txt text eol=crlf

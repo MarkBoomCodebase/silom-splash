@@ -1,6 +1,7 @@
 // Native Cocos smoke checks. Run from the workspace root with Playwright and Chrome.
 // Only the stress case advances the scene clock directly. Other cases tap the live UI.
 import { createRequire } from 'node:module'
+import { existsSync } from 'node:fs'
 const require = createRequire(import.meta.url)
 const { chromium } = require('playwright'),
   { spawn } = require('node:child_process'),
@@ -12,12 +13,15 @@ async function qa(scenario, site = '', width = 390, height = 844, hash = '') {
   const fatal = []
   try {
     if (!site) {
+      if (!existsSync('studio/previews/silom-creator/build/web-mobile/index.html')) {
+        throw Error('Run npm run build first, or pass a game URL after the scenario.')
+      }
       server = spawn(process.execPath, ['studio/previews/silom-creator/serve.mjs'], { windowsHide: true })
       server.stderr.pipe(process.stderr)
       site = (await once(server.stdout, 'data'))[0].toString().match(/http:[^\s]+/)[0]
     }
     b = await chromium.launch({
-      channel: 'chrome',
+      channel: process.env.SILOM_BROWSER || 'chrome',
       headless: true,
       args: ['--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'],
     })
@@ -126,6 +130,8 @@ async function qa(scenario, site = '', width = 390, height = 844, hash = '') {
           webgl: !!document.getElementById('GameCanvas').getContext('webgl2'),
           dom: document.querySelectorAll('button,main,dialog').length,
           canvas: document.querySelectorAll('canvas').length,
+          sunlight: host.kit.glowMaterials.length,
+          flight: !!host.kit.motion,
         })),
       )
       if (
@@ -137,6 +143,8 @@ async function qa(scenario, site = '', width = 390, height = 844, hash = '') {
         ))
       )
         throw Error('Expected a native Cocos scene')
+      if (!(await p.evaluate(() => host.kit.glowMaterials.length === 5 && !!host.kit.motion)))
+        throw Error('Missing Sunlight or Flight material')
       await scenario({ p, wait, snap, see, tap, state })
       if (
         !(await p.evaluate(
@@ -159,7 +167,7 @@ async function qa(scenario, site = '', width = 390, height = 844, hash = '') {
 }
 
 const cases = {
-  spin: async ({ tap, wait, snap, state }) => {
+  spin: async ({ p, tap, wait, snap, state }) => {
     await wait(1610)
     await snap('title')
     console.log(await state())
@@ -171,6 +179,9 @@ const cases = {
     await wait(1180)
     await snap('roll')
     await wait(2090)
+    await p.waitForFunction(() => host.game.tally.count.round === 1 && !host.game.reels.rolling, null, {
+      timeout: 12000,
+    })
     await snap('result')
   },
   practice: async ({ tap, wait, snap, see, state }) => {

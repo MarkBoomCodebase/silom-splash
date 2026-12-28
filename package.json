@@ -1,0 +1,23 @@
+{
+  "name": "silom-splash",
+  "private": true,
+  "description": "Songkran demo game for Cocos Creator 3.8.8",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test studio/previews/silom/ways.test.mjs studio/previews/silom/buy.test.mjs studio/qa/project.test.mjs",
+    "sync": "node studio/previews/silom-creator/prepare.mjs",
+    "build": "node studio/previews/silom-creator/build.mjs",
+    "start": "node studio/previews/silom-creator/serve.mjs",
+    "qa": "node studio/qa/native.mjs",
+    "setup:art": "npm ci --prefix studio/previews/dragonbones-lab",
+    "art:build": "node studio/previews/silom-creator/artwork.mjs && node studio/previews/silom-creator/festival-rig.mjs && npm run sync",
+    "rig:build": "node studio/previews/silom/cast/build.mjs && npm run rig:check",
+    "rig:check": "node studio/previews/silom/cast/check.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.62.1",
+    "sharp": "0.35.6"
+  }
+}
