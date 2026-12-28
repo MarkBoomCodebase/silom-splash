@@ -13,8 +13,10 @@ export class Kit {
     audio:Sound
     cast=new SilomCast()
     private frames=new Map<string,SpriteFrame>()
+    private border:SpriteFrame|null=null
     private flightPairs=new Map<SpriteFrame,SpriteFrame>()
     private motion:Material
+    private swayMaterial:Material
     private glowMaterials:Material[]=[]
     private glowSource:SpriteFrame
     private revealDelay=0
@@ -58,6 +60,13 @@ export class Kit {
                 }
                 yes()
             })),
+            new Promise<void>(yes=>resources.load('Sway',EffectAsset,(err,effectAsset)=>{
+                if(!err){
+                    this.swayMaterial=new Material()
+                    this.swayMaterial.initialize({effectAsset})
+                }
+                yes()
+            })),
             new Promise<void>((yes,no)=>resources.load('Lilita',TTFFont,(err,font)=>{if(err)return no(err);this.font=font;header.getComponent(Label)!.font=font;meter.getComponent(Label)!.font=font;yes()})),
             new Promise<void>((yes,no)=>resources.loadDir('art',Texture2D,(n,total)=>report('LOADING  '+Math.min(99,Math.floor(100*n/Math.max(total,1)))+'%',n/Math.max(1,total)),(e,list)=>{
                 if(e)return no(e)
@@ -65,6 +74,8 @@ export class Kit {
                     const entry=resources.getAssetInfo(t.uuid) as {path?:string}
                     const key=entry?.path?.split('/')[1]||t.name||t.image?.name
                     const f=new SpriteFrame();f.texture=t;this.frames.set(key,f)
+                    // Sway bends a painted pose by its own coordinates.
+                    if(/^(pose|trio|spirit)/.test(key))f.packable=false
                     // A moving symbol samples outside its centre. Keep it off
                     // the dynamic atlas; still sprites keep ordinary batching.
                     if(key==='glow'){
@@ -126,6 +137,15 @@ export class Kit {
         g.fill()
         return n
     }
+    // Cocos keeps vector fills opaque under UIOpacity, so a veil repaints its ink.
+    veil(parent:Node,x:number,y:number,w:number,h:number,hex:string){
+        const n=this.group(parent,'Veil',x,y,w,h),g=n.addComponent(Graphics)
+        return {node:n,cover:(v:number)=>{
+            const c=color(hex)
+            c.a=Math.round(255*Math.max(0,Math.min(1,v)))
+            g.clear();g.fillColor=c;g.rect(-w/2,-h/2,w,h);g.fill()
+        }}
+    }
     mask(parent:Node,x:number,y:number,w:number,h:number){
         const n=this.group(parent,'Clip',x,y,w,h)
         n.addComponent(Mask).type=Mask.Type.GRAPHICS_RECT
@@ -137,6 +157,31 @@ export class Kit {
         spr.sizeMode=Sprite.SizeMode.CUSTOM; spr.trim=false
         this.swap(n,key)
         n.getComponent(UITransform)!.setContentSize(w,h)
+        return n
+    }
+    // The gold frame at any size. Its corners are never stretched.
+    framed(parent:Node,x:number,y:number,w:number,h:number){
+        if(!this.border){
+            const f=this.border=new SpriteFrame()
+            f.texture=this.frames.get('frame')!.texture
+            f.insetLeft=f.insetRight=210
+            f.insetTop=f.insetBottom=190
+        }
+        const n=this.img(parent,'frame',x,y,w,h),spr=n.getComponent(Sprite)!
+        spr.spriteFrame=this.border;spr.type=Sprite.Type.SLICED
+        this.scale(n,.625)
+        this.reframe(n,w,h)
+        return n
+    }
+    reframe(n:Node,w:number,h:number){n.getComponent(UITransform)!.setContentSize(w*1.6,h*1.6)}
+    // A painted pose keeps its own proportions inside a width and a height limit.
+    still(parent:Node,key:string,x:number,y:number,width:number,tall=1200,sway=true){
+        const frame=this.frames.get(key)
+        if(!frame)throw Error('Unknown sprite '+key)
+        const {width:w,height:h}=frame.originalSize
+        const fit=Math.min(width/w,tall/h)
+        const n=this.img(parent,key,x,y,w*fit,h*fit)
+        if(sway&&!this.calm&&!frame.packable&&this.swayMaterial)n.getComponent(Sprite)!.customMaterial=this.swayMaterial
         return n
     }
     // Full 0..1 UVs stay independent of dynamic atlas packing. Each light
@@ -236,11 +281,11 @@ export class Kit {
         this.after(name==='Shower'?1.62:name==='Wave'?1.32:1.03,()=>this.remove(n))
         return n
     }
-    sound(name:string){this.audio.play(name)}
+    sound(name:string,progress?:number){this.audio.play(name,progress)}
     after(seconds:number,fn:()=>void){this.timers.push({time:seconds,fn})}
     tick(fn:(dt:number,age:number)=>void){this.callbacks.push({time:0,fn})}
     fx(x:number,y:number,kind:'coin'|'water'|'star'|'flower',count:number){
-        const key=kind==='water'?'bubble':kind
+        const key=kind==='water'?'drop':kind
         if(this.calm)count=Math.ceil(count*.2)
         for(let i=0;i<count&&this.particles.length<128;i++){
             let n=this.pool.pop()
@@ -288,7 +333,7 @@ export class Kit {
             p.x+=dt*p.vx;p.y+=dt*(p.vy+.5*p.g*dt);p.vy+=dt*p.g
             const s=(p.kind==='coin'?1.25:p.kind==='star'?.69:.78)*Math.sin(Math.PI*(u*.84+.16))**.5
             this.pos(p.node,p.x,p.y);this.alpha(p.node,Math.min(255,800*(1-u)))
-            this.scale(p.node,s*(p.kind==='coin'?.14+.86*Math.abs(Math.cos((11+Math.abs(p.rot)*.018)*u)):1),s);p.node.angle=p.rot*u
+            this.scale(p.node,s*(p.kind==='coin'?.14+.86*Math.abs(Math.cos((11+Math.abs(p.rot)*.018)*u)):1),s);p.node.angle=p.kind==='water'?Math.atan2(p.vx,p.vy)*180/Math.PI:p.rot*u
         }
     }
 }

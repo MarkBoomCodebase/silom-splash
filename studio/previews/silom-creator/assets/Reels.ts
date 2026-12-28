@@ -1,6 +1,7 @@
-import {Node,Color,Sprite,Graphics} from 'cc'
+import {Node,Color,Sprite,Graphics,UITransform} from 'cc'
 import {Kit} from './Kit'
 import {PAY,PRIZES,STAKE} from './Rules'
+import {Stagecraft,arc,back,smooth} from './Stagecraft'
 
 const names=['PICK BONUS','FREE GAMES','HOLD & SPIN']
 const keys=Object.keys(PAY)
@@ -8,26 +9,26 @@ const clamp=(u:number)=>Math.min(1,Math.max(0,u))
 const symbol=(s:string|number)=>typeof s==='string'?s:'medal'+s
 const xpos=(c:number)=>103+136*c
 const ypos=(r:number)=>667+124*r
+const skins=['red','blue','green']
 const glint=['#ff5672','#43edff','#8fff60']
+const WIDE=228,FULL=10
 type Cell={node:Node,light:Node,pic:Node,tag:string,plume:Node,halo:Node}
-type Transfer={orb:Node,spark:Node[],x:number,y:number,i:number,t:number}
+type Coin={node:Node,x:number,y:number,at:number,home:boolean}
+type Transfer={orb:Node,glow:Node,trail:Node[],x:number,y:number,i:number,t:number,up:boolean}
 
 export class Reels {
     private hosts:Node[]=[]
-    private heaps:Node[]=[]
-    private ripples:Node[]=[]
-    private sparks:Node[]=[]
-    private crowns:Node[]=[]
-    private streaks:Node[]=[]
-    private shimmer:Node
+    private panels:Node[]=[]
+    private trays:{node:Node,heap:Node,fill:(u:number)=>void}[]=[]
+    private glows:Node[]=[]
+    private level=[0,0,0]
     private sun:Node
     private winHold=0
-    private windowLights:Node[]=[]
     private lastRank=-1
     private impacts=[1,1,1]
-    private sheen:Node
     private borders:Node
-    private sweepTime=1
+    private dim=0
+    private pops:{n:Node,t:number,x:number}[]=[]
     private ticks=0
     private countAt=0
     private waysText=''
@@ -54,36 +55,46 @@ export class Reels {
     private anim=0
     private ttl=0
     private tip=0
+    private restless=0
+    private turn=0
     private pool:Node
     private entry=false
+    private craft:Stagecraft
+    private purse:Node
+    private show:((t:number)=>void)[]=[]
+    private extras:Node[]=[]
+    private coins:Coin[]=[]
+    private opens=0
+    private counts=1
+    private falls=1
+    private meterKick=1
+    private punch=1
     constructor(private k:Kit,private g:any){
         const p=k.root
+        this.craft=new Stagecraft(k)
         for(let i=0;i<3;i++){
             const x=135+240*i
             const panel=k.group(p,'Practice'+i,x,345,237,450)
             k.img(panel,'pavilion'+i,0,0,239,460)
-            const glow=k.radiance(panel,0,-30,325,447,glint[i])
-            const beams=k.radiance(panel,0,-24,340,405,'#fff0af',3)
-            this.crowns.push(beams)
+            // One soft light stands behind the host. Nothing bright crosses a face.
+            const glow=k.radiance(panel,0,-40,300,400,glint[i])
             this.lights.push(glow)
-            this.hosts.push(k.actor(panel,i,0,-34,i===1?269:249))
-            const tray=k.group(panel,'GoldStack',0,59)
-            this.heaps.push(tray)
-            for(let j=0;j<9;j++){
-                const coin=k.img(tray,'coin',Math.cos(j*2.44)*Math.sqrt(j)*25,6+(j%3)*8,49,34)
-                coin.angle=(j%3-1)*20
-            }
-            k.img(panel,'bowl'+i,0,136,243,184)
-            const ripple=k.radiance(panel,0,68,273,155,'#ffd031')
-            this.sparks.push(k.radiance(panel,-20,67,130,91,'#fffce1',2))
-            this.streaks.push(k.radiance(panel,0,71,235,17,'#ffcf47'))
-            this.ripples.push(ripple)
-            const words=names[i].split(' ')
-            k.label(panel,words[0],0,142,36,194,'#fffcd0','#370e30',4)
-            k.label(panel,words.slice(1).join(' '),0,178,35,200,'#fff19a','#370e30',4)
+            this.panels.push(panel)
+            this.hosts.push(k.actor(panel,i,0,-23,282))
+            const node=k.group(panel,'GoldTray',0,122),tray=this.craft.tray(node,i,WIDE)
+            const shine=k.radiance(node,0,-34,250,130,'#ffb52e')
+            shine.setSiblingIndex(tray.heap.getSiblingIndex()+1)
+            this.trays.push({node,heap:tray.heap,fill:tray.fill})
+            this.glows.push(shine)
+            // The name sits on its own plate, clear of the painted bowl.
+            k.img(panel,skins[i],0,206,236,56)
+            k.label(panel,names[i],0,205,29,204,'#ffffff',['#5a0620','#062a6e','#04401f'][i],3)
+            this.level[i]=clamp(g.gold[i]/FULL)
             this.stack(i)
             k.hit(panel,()=>{if(this.canOpen())g.practice(i)})
         }
+        // Ton's blaster swings behind Chang's pavilion, never across a face.
+        this.panels[1].setSiblingIndex(this.panels[2].getSiblingIndex())
         for(let j=0;j<4;j++){
             const big=j<2,x=big?(j?560:190):(j===2?141:609),w=big?371:268
             const bar=k.img(p,['red','violet','blue','green'][j],x,big?36:101,w,big?73:63)
@@ -91,7 +102,7 @@ export class Reels {
             k.label(bar,PRIZES[3-j].toLocaleString('en-US'),w*.23,0,big?43:35,w*.43,'#ffffff','#30102a',4)
         }
         k.img(p,'logo',375,111,204,100)
-        k.img(p,'frame',375,791,724,410)
+        k.img(p,'frame',375,791,750,446)
         const clip=k.mask(p,375,791,688,375)
         for(let c=0;c<5;c++){
             const cells:Cell[]=[]
@@ -104,35 +115,28 @@ export class Reels {
                 light.active=false
                 const tag=symbol(g.grid[c][j%3])
                 const pic=k.img(node,tag,0,0,129,118)
-                const halo=k.radiance(node,0,0,146,144,'#fff286',1)
+                this.fit(pic,tag)
+                const halo=k.radiance(node,0,0,146,146,'#fff286',1)
                 halo.active=tag.startsWith('medal')
                 k.alpha(halo,173)
                 cells.push({node,light,pic,tag,plume,halo})
             }
             this.strip.push(cells)
-            const streak=k.radiance(clip,xpos(c)-375,0,154,511,'#ffda76')
-            streak.active=false
-            this.windowLights.push(streak)
         }
-        this.sheen=k.group(clip,'WaterGlint')
-        for(const [x,w,a] of [[0,93,28],[8,41,46],[47,8,77],[-54,11,48]]){
-            const beam=k.rect(this.sheen,x,0,w,490,'#fff9d1',0,a)
-            beam.angle=-18
-        }
-        this.sheen.active=false
         this.borders=k.group(clip,'WinningWays')
         this.borders.addComponent(Graphics)
         this.borders.active=false
+        // Prize coins fly behind the readout, so none can cover a digit.
+        this.purse=k.group(p,'PrizeCoins')
         this.pool=k.group(p,'Readout',375,791)
         this.pool.active=false
-        this.sun=k.radiance(this.pool,0,0,674,434,'#ffbb49',3)
-        k.alpha(this.sun,225)
-        k.alpha(k.radiance(this.pool,0,0,562,198,'#ff9524'),208)
-        this.shimmer=k.radiance(this.pool,0,47,358,37,'#ffe398',2)
+        this.sun=k.radiance(this.pool,0,0,560,380,'#ffbb49',3)
+        k.alpha(this.sun,120)
+        k.alpha(k.radiance(this.pool,0,0,520,180,'#ff9524'),150)
         this.value=k.label(this.pool,'',0,0,101,638,'#fff380','#761500',10)
         k.button(p,'BuyBonus','BUY BONUS',103,1042,193,79,()=>{if(this.canOpen())g.shop()},'red',32)
         k.img(p,'navy',477,1042,535,78)
-        this.readout=k.label(p,'243 WAYS  ·  9 CREDITS PER SPIN',477,1042,29,483,'#fff4ae','#071744',2)
+        this.readout=k.label(p,'243 WAYS  ·  9 CREDITS PER SPIN',477,1042,29,448,'#fff4ae','#071744',2)
         k.rect(p,375,1126,730,70,'#edb63c',21)
         k.rect(p,375,1126,725,65,'#0b144b',19)
         for(let i=0;i<3;i++){
@@ -166,10 +170,24 @@ export class Reels {
         this.refresh()
         k.tick((dt,t)=>this.step(dt,t))
     }
+    // The three character medals are the largest symbols on the board.
+    private fit(n:Node,tag:string){
+        const round=tag.startsWith('medal')
+        n.getComponent(UITransform)!.setContentSize(round?122:112,round?122:102)
+    }
+    // Put every symbol back in its cell and clear the previous celebration.
+    private settle(){
+        const k=this.k
+        this.extras.forEach(n=>k.remove(n));this.extras=[];this.show=[];this.coins=[]
+        // Coins still in the air when a win ends must not stay on the reels.
+        this.purse.children.slice().forEach(n=>k.remove(n))
+        for(const col of this.strip)for(const cell of col)k.scale(cell.pic,1)
+    }
+    // An empty bowl holds no gold. Ten medals fill it to the brim.
     private stack(i:number){
-        const n=this.g.gold[i],u=clamp(n/10)
-        this.k.pos(this.heaps[i],0,85-52*u)
-        this.heaps[i].children.forEach((coin,j)=>{coin.active=j<n||n>8})
+        const u=this.level[i]
+        this.trays[i].fill(u)
+        this.glows[i].active=u>0
     }
     private canOpen(){return !this.entry&&!this.rolling&&!this.paid&&!this.g.running&&!this.k.locked}
     private note(text:string){this.k.text(this.readout,text);this.tip=0}
@@ -191,8 +209,9 @@ export class Reels {
         const outcome=g.begin()
         if(!outcome)return
         this.borders.active=false
+        this.settle()
         this.winHold=0;this.lastRank=-1
-        this.ticks=0;this.delivered=false;this.sweepTime=1;this.sheen.active=false
+        this.ticks=0;this.delivered=false;this.dim=0
         this.rolling=outcome;this.elapsed=0;this.fast=g.turbo;this.stop=[];this.lastStop=-1
         this.note(g.running?'AUTO   ·   '+g.autoLabel()+'   LEFT':'243 WAYS   ·   GOOD LUCK!')
         this.refresh()
@@ -207,38 +226,46 @@ export class Reels {
         const k=this.k
         this.lastStop=c
         k.sound('stop'+(c+1))
-        if(c===2&&!k.calm)this.sweepTime=0
-        const lamp=this.windowLights[c]
-        lamp.active=true;k.alpha(lamp,116)
-        const mat=lamp.parent!
-        if(!k.calm)k.pulse(mat,xpos(c)-375,181,151,37,'#fffeb9',.65,2,204)
-        k.after(this.fast?.14:.35,()=>{lamp.active=false})
         const target=this.rolling.columns[c]
+        if(target.some((v:any)=>typeof v==='number'))k.sound('medal')
         for(let j=0;j<3;j++){
             const value=target[j]
             if(typeof value==='number'){
                 this.lights[value].active=true
                 const medal=this.strip[c][j]
                 k.after(this.fast?.16:.33,()=>{medal.plume.active=false})
-                k.pulse(medal.node,0,0,176,172,glint[value],1.37,1,229)
+                k.pulse(medal.node,0,0,190,190,glint[value],.5,1,210)
                 k.pose(this.hosts[value],'Draw')
-                const x=xpos(c),y=ypos(j)
-                const orb=k.group(k.root,'ChasingMedal',x,y)
-                k.radiance(orb,0,0,225,225,glint[value])
-                k.img(orb,'medal'+value,0,0,106,106)
-                k.radiance(orb,0,0,141,141,'#fff399',1)
-                k.radiance(orb,-35,-34,75,75,'#fffbd7',2)
-                const spark=Array.from({length:k.calm?0:14},(_,r)=>{
-                    const flare=r%4===3
-                    const n=k.radiance(k.root,x,y,flare?64:112,flare?62:80,flare?'#fff5af':glint[value],flare?2:0)
-                    k.alpha(n,0)
-                    return n
-                })
-                orb.setSiblingIndex(k.root.children.length-1)
-                k.fx(x,y,'star',4)
-                this.flying.push({orb,spark,x,y,i:value,t:-.12-j*.071})
             }
         }
+        if(c===4)this.gather()
+    }
+    // Once the reels rest, the other symbols dim and every medal leaves its own
+    // cell at full size, one after another.
+    private gather(){
+        const k=this.k,found:[number,number,number][]=[],gain=[0,0,0]
+        this.rolling.columns.forEach((col:any[],c:number)=>col.forEach((v,j)=>{if(typeof v==='number'){found.push([c,j,v]);gain[v]++}}))
+        if(!found.length)return
+        const kinds=gain.filter(Boolean).length
+        this.note(gain.map((n,i)=>n?(kinds>2?names[i].split(' ')[0]:names[i])+' +'+n:'').filter(Boolean).join('   ·   '))
+        const gap=Math.min(.12,.5/found.length)
+        found.forEach(([c,j,i],n)=>{
+            const x=xpos(c),y=ypos(j)
+            const trail=Array.from({length:k.calm?0:9},(_,r)=>{
+                const p=r%3===2?k.img(k.root,'star',x,y,40,40):k.radiance(k.root,x,y,118-9*r,118-9*r,glint[i])
+                k.alpha(p,0)
+                return p
+            })
+            const orb=k.group(k.root,'ChasingMedal',x,y)
+            const glow=k.radiance(orb,0,0,250,250,glint[i])
+            k.img(orb,'medal'+i,0,0,122,122)
+            orb.active=false
+            this.flying.push({orb,glow,trail,x,y,i,t:-.1-n*gap,up:false})
+        })
+    }
+    private shade(v:number){
+        this.dim=v
+        for(const col of this.strip)for(const cell of col)if(!cell.tag.startsWith('medal'))this.k.alpha(cell.pic,255-170*v)
     }
     private roll(dt:number){
         const k=this.k
@@ -258,7 +285,7 @@ export class Reels {
                 const from=slot-whole
                 const code=from>=0?this.g.grid[c][from]:from+steps<=2&&from+steps>=0?this.rolling.columns[c][from+steps]:keys[(1000+from+c*3)%keys.length]
                 const tag=symbol(code)
-                if(tag!==item.tag){k.swap(item.pic,tag);item.tag=tag}
+                if(tag!==item.tag){k.swap(item.pic,tag);item.tag=tag;this.fit(item.pic,tag)}
                 const isMedal=typeof code==='number'
                 const wet=isMedal||velocity>.3&&j===((c*3+2)%4)
                 item.plume.active=!k.calm&&wet&&elapsed>0
@@ -267,7 +294,7 @@ export class Reels {
                     const shade=isMedal?glint[code]:'#56ccff'
                     const sp=item.plume.getComponent(Sprite)!
                     if(item.plume.name!==shade){sp.color=new Color().fromHEX(shade);item.plume.name=shade}
-                    k.alpha(item.plume,isMedal?242:78*velocity)
+                    k.alpha(item.plume,isMedal?120:78*velocity)
                     k.scale(item.plume,1,isMedal?1:.67)
                     k.pos(item.plume,0,isMedal?-130:-88)
                 }
@@ -282,37 +309,50 @@ export class Reels {
         }
         // Separate the final latch from the payout chord, without an extra
         // pause after a medal has already flown to its host.
-        if(this.lastStop===4&&!this.flying.length&&(this.fast||!this.rolling.points||this.elapsed>=2.11))this.payout()
+        if(this.lastStop===4&&!this.flying.length&&(this.fast||!this.rolling.points||this.elapsed>=2.11)){this.payout();return}
+        if(this.lastStop===4&&this.flying.length)this.shade(Math.min(1,this.dim+dt*6))
     }
     private fly(dt:number){
         const k=this.k
         for(let j=this.flying.length-1;j>=0;j--){
             const f=this.flying[j],i=f.i
             f.t+=dt*(this.fast?1.72:1)
-            const u=clamp(f.t/.76),tx=135+i*240
-            const arch=(f.x>tx?1:-1)*Math.min(91,39+Math.abs(tx-f.x)*.2)
+            if(f.t<0)continue
+            // It swells toward the player, then shoots into its bowl.
+            const tx=135+i*240,rise=smooth(f.t/.24),u=clamp((f.t-.24)/.44)
+            const bend=(f.x>tx?1:-1)*Math.min(50,16+Math.abs(tx-f.x)*.12)
             const move=(n:Node,p:number)=>{
-                const t=p*p*(3-2*p),arc=4*t*(1-t)
-                k.pos(n,f.x+(tx-f.x)*t+arc*arch,f.y+(417-f.y)*t-arc*72)
+                const e=p*p*(2.2-1.2*p),a=arc(e)
+                k.pos(n,f.x+(tx-f.x)*e+a*bend,f.y-12*rise+(450-f.y+12*rise)*e)
             }
+            f.orb.active=true
             move(f.orb,u)
-            const lift=Math.sin(u*Math.PI)
-            k.scale(f.orb,1-.57*u+.24*lift);f.orb.angle=k.calm?0:-15*lift
-            f.spark.forEach((s,r)=>{
-                const v=clamp(u-.022*(r+1))
+            k.scale(f.orb,(1+.3*rise)*(1-.6*u*u))
+            f.orb.angle=k.calm?0:-10*Math.sin(Math.PI*u)
+            k.alpha(f.glow,k.calm?90:200*rise)
+            if(u>0&&!f.up){
+                f.up=true
+                k.sound('lift')
+                if(!k.calm)k.pulse(k.root,f.x,f.y,230,230,glint[i],.45,1,230)
+            }
+            f.trail.forEach((s,r)=>{
+                const v=clamp(u-.045*(r+1))
                 move(s,v)
-                const size=1-r*.049
-                k.scale(s,(r%4===3?1.09:1.16)*size)
-                k.alpha(s,Math.min(1,6*v,8*(1-u))*size*(r%4===3?239:171))
-                s.angle=r%4===3?u*65+r*19:Math.atan2(f.y-417,tx-f.x)*180/Math.PI
+                k.alpha(s,(230-18*r)*Math.min(1,8*v,8*(1-u)))
+                if(r%3===2)s.angle=u*260+r*40
             })
             if(u<1)continue
-            k.remove(f.orb);f.spark.forEach(n=>k.remove(n));this.flying.splice(j,1)
-            this.g.gold[i]++;this.stack(i);this.impacts[i]=0;k.sound('coin')
+            k.remove(f.orb);f.trail.forEach(n=>k.remove(n));this.flying.splice(j,1)
+            this.g.gold[i]++;this.impacts[i]=0;k.sound('coin')
             k.pose(this.hosts[i],this.g.gold[i]%3===0?'Cheer':'Catch')
-            k.fx(tx,432,'coin',8);k.fx(tx,414,'star',9)
-            k.pulse(k.root,tx,412,275,192,glint[i],1.08,1,207)
-            k.pulse(k.root,tx,408,278,112,'#fff594',.97,2,227,12)
+            k.pulse(k.root,tx,450,220,130,glint[i],.5,0,220)
+            k.fx(tx,470,'star',5)
+            const old=this.pops.find(p=>p.x===tx)
+            const n=old?Number(old.n.name)+1:1
+            if(old){k.remove(old.n);this.pops.splice(this.pops.indexOf(old),1)}
+            const pop=k.label(k.root,'+'+n,tx,430,64,150,'#fff6b0',['#8a0a30','#0a3f9a','#066a2c'][i],7)
+            pop.name=String(n)
+            this.pops.push({n:pop,t:0,x:tx})
         }
     }
     private frameWins(indices:number[]){
@@ -320,9 +360,7 @@ export class Reels {
         g.clear()
         for(const j of indices){
             const x=xpos(j%5)-375,y=791-ypos(Math.floor(j/5))
-            g.fillColor=new Color(255,153,9,49)
-            g.roundRect(x-64,y-59,128,118,16);g.fill()
-            for(const [width,shade] of [[9,'#b04b02'],[6,'#ffbc0c'],[2.5,'#fffadb']] as const){
+            for(const [width,shade] of [[7,'#a34400'],[4.5,'#ffc21a'],[1.8,'#fffbe0']] as const){
                 g.strokeColor=new Color().fromHEX(shade)
                 g.lineWidth=width;g.roundRect(x-63,y-57,126,114,15);g.stroke()
             }
@@ -334,19 +372,30 @@ export class Reels {
         this.g.grid=out.columns;this.g.tally.land(out)
         this.paid=out;this.rolling=null;this.anim=0
         this.refresh()
-        this.ttl=out.points?(this.fast?.94:out.points>=9?2.46:1.98):(this.fast?.13:.37)
+        this.opens=this.fast||k.calm?0:.6
+        this.counts=this.fast?.36:out.points>=9?1.15:.75
+        this.falls=this.fast?.3:.72
+        this.ttl=out.points?(this.fast?1:out.points>=9?3.15:2.55):out.plans.length?(this.fast?.5:1.5):(this.fast?.13:.37)
+        // The medals that opened a bonus light up in their own color.
+        for(const plan of out.plans)out.columns.forEach((col:any[],c:number)=>col.forEach((v,r)=>{
+            if(v===plan.index)k.pulse(this.strip[c][r].node,0,0,190,190,glint[v],1.1,1,230)
+        }))
+        if(out.plans.length)k.sound('bonus')
         if(!out.points){this.note(out.plans.length?'BONUS UNLOCKED!':'243 WAYS  ·  9 CREDITS PER SPIN');return}
         const ways=out.wins.reduce((s:number,w:any)=>s+w.ways,0)
-        this.waysText='   ·   '+ways+(ways===1?' WAY':' WAYS')
+        const best=out.wins.reduce((a:any,w:any)=>w.amount>a.amount?w:a)
+        this.waysText='   ·   '+best.symbol.toUpperCase()+' x'+best.length+'   ·   '+ways+(ways===1?' WAY':' WAYS')
         this.countAt=0
         this.note('WIN   0.00'+this.waysText)
         this.pool.active=true
         this.lastRank=out.points>=9?1:0
         this.winHold=0
-        k.scale(this.pool,.001);k.text(this.bars[2],'0.00')
+        k.scale(this.pool,.001);k.text(this.bars[2],'0.00');k.text(this.value,'+0.00')
         this.frameWins(out.featuredCells)
-        k.alpha(this.borders,58)
-        k.sound('cash')
+        k.alpha(this.borders,0)
+        // Lit reels ring upward, then the prize pours out of the board.
+        if(this.opens)for(let c=0;c<5;c++)if(out.featuredCells.some((j:number)=>j%5===c))k.after(this.reach(c),()=>k.sound('coin',c/9))
+        k.after(this.opens,()=>k.sound(out.points>=9?'pour':'cash'))
         for(let j=0;j<15;j++){
             const c=j%5,r=Math.floor(j/5),cell=this.strip[c][r]
             if(!out.featuredCells.includes(j)){
@@ -355,26 +404,71 @@ export class Reels {
                 k.alpha(cell.pic,86);continue
             }
             cell.light.active=true
-            k.pulse(cell.node,0,0,203,199,'#ffd945',this.fast?.77:1.42,3,197,17)
-            k.pulse(cell.node,-39,-42,121,91,'#fff69b',this.fast?.74:1.25,2,222,-18)
-            k.after(.035+c*(this.fast?.016:.04),()=>{
-                k.fx(xpos(c),ypos(r),'star',4)
-                if(c===0||c===out.wins[0].length-1)k.burst('Bloom',xpos(c),ypos(r),590)
+            k.alpha(cell.pic,255)
+            k.after(this.reach(c),()=>{
+                k.pulse(cell.node,0,0,166,166,'#ffe9a0',.45,0,170)
             })
         }
         const lead=out.featuredCells.some((j:number)=>out.columns[j%5][Math.floor(j/5)]===0)?0:this.g.tally.count.round%3
         this.hosts.forEach((host,i)=>k.after(i*.05,()=>k.pose(host,out.points>=90?'Jackpot':out.points>=45?'Triumph':out.points>=9?'Celebrate':i===lead?'Cheer':'Catch')))
-        for(const x of [102,648])k.fx(x,899,'coin',out.points>=9?20:7)
+        if(!k.calm)this.celebrate(out)
+    }
+    private reach(c:number){return this.fast||this.k.calm?.03+c*.016:.05+c*.11}
+    // The symbols stay still. Two sparks run around each lit frame while the
+    // prize counts up over the board, then a few coins drop into the WIN meter.
+    private celebrate(out:any){
+        const k=this.k,craft=this.craft,rich=out.points>=9
+        const add=(n:Node)=>{this.extras.push(n);return n}
+        for(const j of out.featuredCells){
+            const c=j%5,node=this.strip[c][Math.floor(j/5)].node
+            for(const s of this.fast?[]:[0,.5]){
+                const spark=add(k.radiance(node,0,0,44,44,'#fffbd0',2))
+                this.show.push(t=>{
+                    const u=t-this.reach(c)
+                    spark.active=u>0
+                    if(!spark.active)return
+                    const a=(u*.62+s)%1*4,q=a%1,side=Math.floor(a)
+                    k.pos(spark,[-63+126*q,63,63-126*q,-63][side],[-57,-57+114*q,57,57-114*q][side])
+                    k.scale(spark,.8+.35*Math.sin(u*17));k.alpha(spark,255*clamp(u*6)*clamp((this.ttl-t-.3)*4))
+                })
+            }
+        }
+        const open=this.opens,done=open+.1+this.counts
+        this.show.push(craft.ring(this.purse,375,791,rich?330:260,open,.6,'#ffc53c'))
+        if(rich){
+            const gush=craft.fountain(this.purse,'coin',this.fast?6:out.points>=45?26:14,375,850,{vx:290,vy:780,life:1.3,spread:.5,size:48})
+            gush.launch(done-.15)
+            this.show.push(gush.draw)
+        }
+        const count=this.fast?3:rich?9:5,cells=out.featuredCells
+        for(let i=0;i<count;i++){
+            const j=cells[i%cells.length],node=k.img(this.purse,'coin',0,0,50,50)
+            node.active=false
+            this.coins.push({node,x:xpos(j%5),y:ypos(Math.floor(j/5)),at:this.ttl-this.falls-.12+i*(this.falls-.3)/count,home:false})
+        }
+    }
+    private pour(t:number){
+        const k=this.k
+        for(const c of this.coins){
+            const u=(t-c.at)/.42
+            c.node.active=u>0&&u<1
+            if(c.node.active){
+                const v=smooth(u)
+                k.pos(c.node,c.x+(654-c.x)*v+70*arc(v),c.y+(1125-c.y)*v-90*arc(v))
+                k.scale(c.node,(1-.35*v)*(.2+.8*Math.abs(Math.cos(u*9))),1-.35*v)
+            }else if(u>=1&&!c.home){c.home=true;this.meterKick=0;k.sound('coin',.35+.65*this.coins.indexOf(c)/this.coins.length)}
+        }
     }
     private win(dt:number){
         const k=this.k,out=this.paid
         const u=clamp((this.anim+=dt)/this.ttl)
         if(out.points){
-            const t=clamp((u-.076)/.367)
+            const a=this.anim,t=clamp((a-this.opens-.1)/this.counts),shown=clamp((a-this.opens)/.24)
+            for(const draw of this.show)draw(a)
+            this.pour(a)
+            this.meterKick+=dt/.16;this.punch+=dt/.13
             this.sun.angle=k.calm?0:34*u
-            k.pos(this.shimmer,-139+278*clamp((u-.18)/.58),50)
-            k.alpha(this.shimmer,218*Math.sin(Math.PI*clamp((u-.17)/.58)))
-            if(this.anim>=this.countAt||t>=1&&this.countAt!==Infinity){
+            if(t>0&&this.anim>=this.countAt||t>=1&&this.countAt!==Infinity){
                 const v=k.fmt(out.points*(1-(1-t)**2))
                 this.countAt=t>=1?Infinity:this.anim+.031
                 k.text(this.value,'+'+v);k.text(this.bars[2],v)
@@ -382,102 +476,108 @@ export class Reels {
             }
             const pulses=this.fast?2:out.points>=9?8:6
             if(t>=(this.ticks+1)/(pulses+1)&&this.ticks<pulses){
-                this.ticks++
-                k.sound('coin')
+                this.ticks++;this.punch=0
+                k.sound('coin',t)
             }
-            const q=clamp((u-.691)/.271),drop=q*q*(3-2*q)
+            const q=clamp((a-this.ttl+this.falls)/(this.falls*.86)),drop=q*q*(3-2*q)
             const lift=Math.sin(q*Math.PI)
             k.pos(this.pool,375+284*drop+38*lift,791+335*drop-54*lift)
-            k.scale(this.pool,(1-(1-clamp(u*5))**3)*(1-.81*drop+.06*Math.sin(Math.PI*t)))
+            const kick=k.calm?0:.09*(1-clamp(this.punch))+.16*Math.sin(Math.PI*clamp((a-this.opens-.1-this.counts)/.3))
+            k.scale(this.pool,Math.max(.001,shown>0?(k.calm?1:back(shown))*(1-.81*drop)*(1+kick):.001))
             k.alpha(this.pool,255*clamp((1-u)*10))
-            k.alpha(this.borders,Math.min(255,58+u*2110))
-            if(u>=.45&&!this.winHold){
+            k.alpha(this.borders,255*clamp((a-.05)*6))
+            if(t>=1&&!this.winHold){
                 this.winHold=1
-                for(const [x,r] of [[125,1],[625,-1]]){
-                    k.pulse(k.root,x,787,212,173,'#ffc53c',.97,2,184,16*r)
-                    k.fx(x,848,'coin',this.lastRank?11:4)
-                }
-                if(this.lastRank)k.sound('confirm')
+                k.sound(out.points>=9?'win':'confirm')
             }
             if(drop>.91&&!this.delivered){
                 this.delivered=true
-                k.fx(654,1125,'star',7)
-                k.pulse(k.root,652,1125,218,70,'#ffda71',.83,0,153)
-                if(out.points>=9)k.sound('coin')
+                k.fx(654,1125,'star',5)
             }
-            k.scale(this.bars[2],1+.12*Math.sin(Math.PI*clamp((u-.90)*10)))
+            k.scale(this.bars[2],1+.2*Math.sin(Math.PI*clamp(this.meterKick)))
             out.featuredCells.forEach((j:number)=>{
-                const pulse=Math.sin(Math.PI*clamp((u-.035*(j%5))*1.4))
-                const cell=this.strip[j%5][Math.floor(j/5)]
-                k.scale(cell.pic,1+.092*pulse)
-                k.alpha(cell.light,130+125*pulse)
+                const cell=this.strip[j%5][Math.floor(j/5)],v=a-this.reach(j%5)
+                const power=k.calm?0:clamp(v*9)*clamp((this.ttl-.34-a)*5)
+                k.alpha(cell.light,k.calm?150:90+80*power*(.5+.5*Math.sin(v*5)))
             })
         }
+        else if(!out.plans.length&&this.dim)this.shade(this.dim*(1-u))
         if(u>=1){
-            this.pool.active=false;this.paid=null
+            this.pool.active=false;this.paid=null;this.settle()
             if(!out.points)for(const col of this.strip)for(const cell of col)k.alpha(cell.pic,255)
             this.autoTime=0;this.refresh()
             this.g.settled(out)
         }
     }
+    // The bowl fills to the brim and the gold leaps up behind its host. The
+    // curtain that follows belongs to Shows.transition.
     summon(i:number,done:()=>void){
-        const k=this.k
+        const k=this.k,tray=this.trays[i]
         this.entry=true
-        k.pose(this.hosts[i],'Cast');this.note(names[i]+'   ·   UNLOCKED!')
-        k.fx(135+i*240,402,'coin',30)
-        const jet=k.blaster(k.root,375,787,476)
-        const x=135+i*240
-        k.pulse(k.root,x,411,418,313,glint[i],1.62,3,220,24)
-        k.pulse(k.root,x,418,370,188,'#fff699',1.36,1,226)
-        k.after(.58,()=>{
-            k.sound('rush')
-            k.burst('Wave',375,667);k.fx(375,680,'water',27)
-            k.pulse(k.root,375,790,730,594,glint[i],1.32,3,235,-29)
-            k.pulse(k.root,375,766,640,196,'#fff39c',1.21,2,224)
+        this.note(names[i]+'   ·   UNLOCKED!')
+        k.pose(this.hosts[i],k.calm?'Cast':'Boost')
+        k.sound('coin')
+        if(k.calm){k.after(.95,done);return}
+        const night=k.veil(k.root,375,960,750,752,'#030624')
+        const layer=k.group(this.panels[i],'BrimmingGold',0,0)
+        layer.setSiblingIndex(this.hosts[i].getSiblingIndex())
+        const gold=this.craft.fountain(layer,'coin',26,0,90,{vx:150,vy:900,g:1700,life:1.15,spread:.6,size:42})
+        gold.launch(.5)
+        const from=this.level[i]
+        k.after(.22,()=>k.sound('coin',.4));k.after(.45,()=>{k.sound('pour');k.pose(this.hosts[i],'Cast')})
+        this.hosts.forEach((n,j)=>{if(j!==i)k.after(.3+.1*j,()=>k.pose(n,'Cheer'))})
+        k.tick((_,t)=>{
+            night.cover(.5*smooth(t/.6))
+            this.level[i]=from+(1-from)*smooth(t/.5)
+            this.stack(i)
+            k.pos(tray.node,t<.6?3*Math.sin(t*46):0,122)
+            k.scale(tray.node,1+.08*Math.sin(Math.PI*clamp((t-.4)/.4)))
+            gold.draw(t)
         })
-        k.after(k.calm?.95:1.57,()=>{k.remove(jet);done()})
+        k.after(1.3,done)
     }
     private step(dt:number,t:number){
         const k=this.k
         this.glints.forEach((n,j)=>{
             const u=(t*.396+j*.27)%1,i=j%3
-            if(j<6)k.pos(n,135+240*i+Math.cos(7*u+j)*87,410+Math.sin(8*u)*33)
+            // Glints play on gold that is really in the bowl.
+            if(j<6){n.active=this.level[i]>.15;k.pos(n,135+240*i+Math.cos(7*u+j)*62,455-70*this.level[i]*(j/6))}
             else k.pos(n,j%2?22+u*701:725-u*701,j<8?593:987)
             n.angle=u*125;k.scale(n,Math.max(.001,Math.sin(Math.PI*u)**7)*(j<6?1.16:.85))
         })
         this.lights.forEach((n,i)=>{
-            const s=k.calm?.42:.5+.5*Math.sin(t*1.85-i*.94)
-            const gold=clamp(this.g.gold[i]/9)
-            const charged=1-this.impacts[i]
-            k.alpha(n,101+71*s+38*gold+93*charged)
-            k.alpha(this.crowns[i],77+51*s+128*charged)
-            if(!k.calm)this.crowns[i].angle=13*Math.sin(.5*t+i)
-            k.alpha(this.streaks[i],55+62*gold+73*s+65*charged)
-            const v=k.calm?.35:(t*.314+i*.34)%1
-            k.pos(this.sparks[i],-82+164*v,86-31*Math.sin(Math.PI*v))
-            k.alpha(this.sparks[i],(183+72*gold)*Math.sin(v*Math.PI)**1.4)
-            k.alpha(this.ripples[i],46+47*gold+35*s+134*charged)
+            const s=k.calm?.5:.5+.5*Math.sin(t*1.85-i*.94)
+            k.alpha(n,62+24*s+60*(1-this.impacts[i]))
+            // The gold settles toward the number of medals collected so far.
+            const goal=clamp(this.g.gold[i]/FULL),v=this.level[i]
+            if(!this.entry&&v!==goal){this.level[i]=Math.abs(goal-v)<.004?goal:v+(goal-v)*clamp(dt*5);this.stack(i)}
+            k.alpha(this.glows[i],255*clamp(.9*v**1.5*(.8+.2*s)+.35*(1-this.impacts[i])))
+            k.scale(this.glows[i],.55+.6*v)
         })
         if(!this.paid&&!this.rolling&&this.borders.active&&!k.calm){
             k.alpha(this.borders,218+37*Math.sin(t*3))
         }
-        if(this.sweepTime<1){
-            const v=this.sweepTime=clamp(this.sweepTime+dt/(this.fast?.39:.94))
-            this.sheen.active=v<1
-            k.pos(this.sheen,-484+v*968,0)
-            k.alpha(this.sheen,208*Math.sin(Math.PI*v))
+        for(let j=this.pops.length-1;j>=0;j--){
+            const p=this.pops[j],u=(p.t+=dt)/.85
+            if(u>=1){k.remove(p.n);this.pops.splice(j,1);continue}
+            k.pos(p.n,p.x,430-64*smooth(u*1.4));k.scale(p.n,back(u*3.6));k.alpha(p.n,255*clamp((1-u)*3.5))
         }
         for(let i=0;i<3;i++)if(this.impacts[i]<1){
-            const u=this.impacts[i]=clamp(this.impacts[i]+dt/1.21)
-            const ripple=this.ripples[i]
-            k.scale(ripple,.86+.14*u+.27*Math.sin(u*Math.PI))
-            k.scale(this.heaps[i],1+.115*Math.sin(u*Math.PI))
+            const u=this.impacts[i]=clamp(this.impacts[i]+dt/.7)
+            const kick=Math.sin(Math.PI*clamp(u*2))
+            k.scale(this.trays[i].node,1+.05*kick,1-.05*kick)
         }
         if(this.entry)return
         if(this.rolling){this.arrows.angle=(this.arrows.angle-dt*278)%360;this.fly(dt);this.roll(dt);return}
         this.arrows.angle=0
         if(this.paid){this.win(dt);return}
         if(this.g.running&&!k.locked&&(this.autoTime+=dt)>(this.g.turbo?.13:.42)){this.autoTime=0;this.go();return}
+        // Between spins the hosts take turns playing to the crowd.
+        if(!k.calm&&!k.locked&&(this.restless+=dt)>2.4){
+            this.restless=0
+            const beat=this.turn++
+            k.pose(this.hosts[[0,1,2][beat%3]],['Invite','Cheer','Draw','Boost'][beat%4])
+        }
         if(!this.g.running&&(this.tip+=dt)>4){this.note(['TAP A HERO TO PRACTICE','3 BLUE MEDALS  ·  FREE GAMES','6 GREEN MEDALS  ·  HOLD & SPIN','RED WILD  ·  PICK BONUS','243 WAYS  ·  '+STAKE+' PER SPIN'][this.nudge++%5])}
     }
 }

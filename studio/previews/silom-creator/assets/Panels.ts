@@ -82,7 +82,7 @@ export class Panels {
                 size * (i === 1 ? 1.13 : .93), 'Idle');
             if (!k.calm) k.after(j * .15 + .09, () => k.pose(actor, ['Invite', 'Cheer', 'Ready'][i]));
         });
-        k.img(k.root, 'splash', 375, y + size * .51, size * 2.63, size * .71);
+        k.img(k.root, 'pool', 375, y + size * .56, size * 2.75, size * .72);
     }
     show(name: string) {
         if (name === 'help') return this.help();
@@ -281,7 +281,7 @@ export class Panels {
                 const lit = row.hits.includes(r * 5 + c) || row.bonuses.some(b => b.index === id);
                 const x = 155 + 110 * c, y = 277 + r * 95;
                 k.rect(k.root, x, y, 106, 91, lit ? '#dd900e' : '#153d83', 15);
-                k.img(k.root, typeof id === 'number' ? 'medal' + id : id, x, y, 85, 81);
+                k.img(k.root, typeof id === 'number' ? 'medal' + id : id, x, y, typeof id === 'number' ? 81 : 88, 81);
             }));
             row.wins.forEach((w, n) => this.line(w.symbol.toUpperCase() + '   ' + w.length + ' reels   ' +
                 w.ways + ' x ' + k.fmt(w.unit), k.fmt(w.amount), 550 + n * 45));

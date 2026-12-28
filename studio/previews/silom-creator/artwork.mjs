@@ -6,6 +6,7 @@ import { readFileSync, mkdirSync, writeFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+import {paint,names,scenery} from './paint.mjs'
 const require = createRequire(import.meta.url)
 const {chromium} = require('playwright')
 const sharp = require('sharp')
@@ -25,6 +26,8 @@ const exported = new Set()
 mkdirSync(root,{recursive:true})
 async function save(name, raster, quality=94) {
   assert(!exported.has(name),'Duplicate art name '+name)
+  // A painted master in paint/ replaces the vector recipe of the same name.
+  raster=await paint(name,raster)
   const dst=join(root,name+'.webp')
   const buf=await raster.webp({quality,alphaQuality:100,effort:5,smartSubsample:true}).toBuffer()
   if(!existsSync(dst)||!readFileSync(dst).equals(buf))writeFileSync(dst,buf)
@@ -234,6 +237,7 @@ try {
     <path d="M26 125Q62 199 154 162Q56 222 26 125" fill="#56f9ff"/>
   `),'',1.25)
 
+  for(const name of names)if(!exported.has(name))await save(name,null,scenery.test(name)?88:90)
   console.log(exported.size+' individual Cocos textures saved to '+root)
 } finally {
   await browser.close()

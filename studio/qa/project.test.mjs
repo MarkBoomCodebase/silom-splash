@@ -39,8 +39,8 @@ test('every Cocos asset has its own metadata and UUID', () => {
 
 test('generated rules and audio match their sources without rewriting the checkout', () => {
   execFileSync(process.execPath, [join(root, 'prepare.mjs'), '--check'])
-  assert.equal(Object.keys(json(join(resources, 'Effects.json'))).length, 18)
-  assert.deepEqual(Object.keys(json(join(resources, 'Themes.json'))).sort(), ['free', 'hold', 'main', 'pick'])
+  assert.equal(Object.keys(json(join(resources, 'Effects.json'))).length, 52)
+  assert.deepEqual(Object.keys(json(join(resources, 'Themes.json'))).sort(), ['free', 'hold', 'main', 'pick', 'story0', 'story1', 'story2', 'story3'])
 })
 
 test('all five DragonBones rigs have matching names, atlases and authoring exports', () => {

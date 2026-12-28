@@ -1,132 +1,142 @@
-// DragonBones 5.5. Local joint offsets, delayed secondary motion and gravity.
-// Renderers only evaluate the exported bone timelines; no DOM transforms needed.
-import {powerGestures,performPower} from './powers.mjs'
-const sin=Math.sin, cos=Math.cos, PI=Math.PI, tau=2*PI
-const round=n=>Math.round(n*1000)/1000
-const clamp=t=>Math.max(0,Math.min(1,t))
-// Merge repeated interior samples only. The first and last identical samples
-// stay at the same times so interpolated transforms outside a hold are exact.
+// Pose-to-pose acting for the layered cast. Angles are degrees on the painting,
+// positive turns clockwise. y lifts the body. Motion Kit adds hair, cloth,
+// ears and jewellery afterwards (bake.py).
+const PI=Math.PI,round=n=>Math.round(n*1000)/1000
+const zero={}
+const poses={
+ Mali:{
+  dip:{y:-20,q:-.035,lean:4,hip:-2,head:5,uL:-8,fL:12,uR:9,fR:16},
+  up:{y:52,q:.03,lean:-4,hip:3,head:-6,uL:19,fL:24,uR:-9,fR:-18,hR:-16},
+  scoop:{y:-16,q:-.025,x:14,lean:9,hip:-4,head:7,uL:15,fL:6,uR:17,fR:46,hR:26},
+  toss:{y:34,q:.03,x:-16,lean:-10,hip:5,head:-9,uL:6,fL:-10,uR:-13,fR:-24,hR:-44},
+  left:{y:12,x:-22,lean:-8,hip:6,head:7,uL:21,fL:16,uR:-10,fR:-14,hR:-10},
+  right:{y:12,x:22,lean:8,hip:-6,head:-7,uL:-8,fL:-7,uR:13,fR:22,hR:12},
+  offer:{y:14,x:-10,lean:-6,hip:4,head:-8,uL:21,fL:30,uR:8,fR:14},
+  wave:{y:8,lean:3,hip:-2,head:-6,uL:4,fL:4,uR:-6,fR:-30,hR:-18},
+  wave2:{y:8,lean:1,hip:-1,head:-3,uL:4,fL:2,uR:4,fR:20,hR:16},
+  bow:{y:-26,q:-.02,lean:8,hip:-3,head:12,uL:16,fL:18,uR:15,fR:34,hR:8}},
+ Chang:{
+  dip:{y:-22,q:-.05,lean:-2,head:4,aL:-14,aR:14,ear:-10,tA:7,tB:10,tC:12},
+  up:{y:56,q:.045,lean:2,head:-5,aL:20,aR:-20,hL:14,hR:-14,ear:16,tA:-12,tB:-14,tC:-16},
+  scoop:{y:-14,q:-.03,lean:5,head:9,aL:-10,aR:16,ear:-12,tA:16,tB:26,tC:30},
+  toss:{y:30,q:.04,lean:-6,head:-9,aL:16,aR:-14,hL:10,hR:-10,ear:18,tA:-18,tB:-22,tC:-30},
+  left:{y:14,x:-24,lean:-8,head:8,aL:20,aR:12,hL:16,ear:8,tA:8,tB:-10,tC:-18},
+  right:{y:14,x:24,lean:8,head:-8,aL:-14,aR:-20,hR:-16,ear:8,tA:-10,tB:12,tC:20},
+  offer:{y:12,lean:-3,head:-6,aL:14,aR:-14,hL:18,hR:-18,ear:12,tA:-8,tB:10,tC:22},
+  wave:{y:8,lean:3,head:5,aL:4,aR:-20,hR:-26,ear:6,tA:3,tB:-8,tC:-12},
+  wave2:{y:8,lean:1,head:2,aL:4,aR:-8,hR:22,ear:-4,tA:-3,tB:8,tC:14},
+  bow:{y:-24,q:-.03,lean:3,head:14,aL:-16,aR:16,ear:-14,tA:10,tB:20,tC:20}},
+ Ton:{
+  dip:{y:-20,q:-.045,lean:3,head:5,uL:-9,fL:-8,uR:10,fR:14},
+  up:{y:48,q:.035,lean:-3,head:6,uL:12,fL:-8,uR:-15,fR:4,hR:-8},
+  scoop:{y:-14,q:-.03,x:-14,lean:-7,head:6,uL:-11,fL:-10,uR:10,fR:22},
+  toss:{y:20,q:.02,x:14,lean:5,head:7,uL:10,fL:5,uR:-10,fR:-4,hR:-12},
+  left:{y:12,x:-24,lean:-8,head:8,uL:12,fL:-8,uR:-14,fR:-6,hR:-14},
+  right:{y:12,x:24,lean:8,head:-8,uL:-9,fL:-4,uR:12,fR:22,hR:14},
+  offer:{y:12,lean:4,head:-4,uL:12,fL:8,uR:-13,fR:0,hR:-14},
+  wave:{y:8,lean:-3,head:4,uL:4,fL:-8,uR:-12,fR:-10,hR:-20},
+  wave2:{y:8,lean:-1,head:2,uL:2,fL:-6,uR:-4,fR:18,hR:18},
+  bow:{y:-26,q:-.04,lean:-2,head:13,uL:-8,fL:-8,uR:9,fR:20}}
+}
+// [frame, pose, amount]. The last beat always returns to rest.
+const clips={
+ Ready:[46,[8,'dip',.8],[22,'up',.55],[34,'offer',.35]],
+ Invite:[108,[10,'dip',.6],[24,'wave',1],[38,'wave2',1],[52,'wave',1],[66,'wave2',.9],[84,'offer',1]],
+ Catch:[62,[9,'dip',1],[22,'up',.85],[34,'dip',.5],[46,'offer',.6]],
+ Cheer:[84,[9,'dip',1],[21,'up',1],[33,'dip',.6],[45,'up',.8],[57,'dip',.35],[68,'offer',.5]],
+ Draw:[76,[14,'scoop',1],[20,'scoop',1.05],[30,'toss',1],[42,'toss',.8],[58,'offer',.4]],
+ Cast:[64,[12,'scoop',.9],[21,'toss',1.05],[29,'toss',.85],[36,'toss',1],[50,'offer',.3]],
+ Boost:[88,[10,'dip',1.1],[24,'up',1.1],[36,'scoop',.8],[48,'toss',1],[60,'toss',.75],[74,'offer',.4]],
+ Refill:[96,[12,'scoop',1],[24,'toss',1],[38,'scoop',1],[50,'toss',1.05],[64,'offer',1],[80,'offer',.6]],
+ Celebrate:[132,[10,'dip',1],[24,'up',1.05],[38,'left',1],[54,'right',1],[70,'left',1],[86,'right',.9],[102,'up',.7],[116,'dip',.35]],
+ Triumph:[156,[10,'dip',1.1],[25,'up',1.15],[40,'left',1.05],[54,'right',1.05],[68,'scoop',1],[80,'toss',1.05],[94,'toss',.8],[110,'dip',.7],[124,'up',1],[140,'offer',.7]],
+ Jackpot:[210,[12,'dip',1.2],[28,'up',1.2],[42,'dip',.7],[56,'up',1.1],[72,'left',1.1],[86,'right',1.1],[100,'left',1.1],[114,'right',1.1],[130,'scoop',1.1],[143,'toss',1.1],[158,'toss',.85],[174,'up',1],[192,'offer',.8]]
+}
+const idle={Mali:246,Chang:264,Ton:228}
+const smooth=t=>t*t*(3-2*t)
+// Settle past the pose a little, then ease back while it is held.
+const spring=t=>{const u=smooth(Math.min(1,t/.72));return t<.72?u*1.07:1.07-.07*smooth((t-.72)/.28)}
+function track(name,keys,duration){
+ const list=[[0,zero,0],...keys.map(([f,p,a])=>[f,poses[name][p],a]),[duration,zero,0]]
+ const fields=[...new Set(list.flatMap(k=>Object.keys(k[1])))]
+ return (field,frame)=>{
+  if(!fields.includes(field))return 0
+  const f=Math.max(0,Math.min(duration,frame))
+  let i=list.findIndex(k=>k[0]>=f);if(i<1)return 0
+  const [f0,a,m]=list[i-1],[f1,b,n]=list[i],t=(f-f0)/(f1-f0)
+  const from=(a[field]||0)*m,to=(b[field]||0)*n
+  return from+(to-from)*(i===list.length-1?smooth(t):spring(t))
+ }
+}
 function compact(keys){
-  const shape=keys.map(({duration,...values})=>JSON.stringify(values))
-  const result=[]
-  for(let j=0;j<keys.length;j++){
-    if(shape[j]===shape[j-1]&&shape[j]===shape[j+1])result.at(-1).duration+=keys[j].duration
-    else result.push(keys[j])
-  }
-  return result
+ const s=keys.map(({duration,...v})=>JSON.stringify(v)),r=[]
+ keys.forEach((k,j)=>{if(s[j]===s[j-1]&&s[j]===s[j+1])r.at(-1).duration+=k.duration;else r.push(k)})
+ return r
 }
-// Motion Kit solves these physical joints at full skeleton rate. Each value
-// already includes its original animation. Keep all position, scale, opacity
-// and timing tracks untouched, including the 0.8 atlas scale on Root.
+// The game and check.mjs rely on this order.
+const ORDER=['Idle','Ready','Catch','Cheer','Celebrate','Triumph','Invite','Draw','Cast','Boost','Refill','Jackpot']
+export function animate(name,arm){
+ for(const clip of ORDER){const def=clips[clip]
+  const loop=!def,D=loop?idle[name]:def[0],v=loop?null:track(name,def.slice(1),D)
+  const out={name:clip,duration:D,playTimes:loop?0:1,fadeInTime:0,bone:[],slot:[]}
+  arm.animation.push(out)
+  const w=(f,k=1,p=0)=>Math.sin(2*PI*k*f/D+p)
+  // Idle is a small dance: weight shifts, breathing and a gesture per side.
+  const get=(field,f)=>{
+   if(!loop)return v(field,f)
+   const c={
+    y:5*w(f,4,-PI/2)+5,x:9*w(f,2),q:.010*w(f,4),lean:2.6*w(f,2,.3),hip:-2.6*w(f,2),head:4.2*w(f,2,-.6)+1.2*w(f,1),
+    uL:5*w(f,2,-.4),fL:8*w(f,2,-.9),hL:7*w(f,4,-.8),uR:4.5*w(f,2,.6),fR:11*w(f,4,.3),hR:9*w(f,4,-.6),
+    aL:7*w(f,4,-.4),aR:7*w(f,4,.8),ear:7*w(f,4,-.7),tA:4*w(f,2,-.5),tB:8*w(f,2,-1.2),tC:12*w(f,2,-1.9)}
+   return c[field]||0
+  }
+  const channel=(n,draw)=>{
+   if(!arm.bone.some(b=>b.name===n))return
+   if(arm.bone.some(b=>b.name===n+'1')){const share=f=>({r:draw(f).r/7});for(let i=1;i<7;i++)channel(n+i,share);draw=(d=>f=>({r:d(f).r/7}))(draw)}
+   const frames=[]
+   for(let f=0;f<D;f+=2)frames.push({duration:Math.min(2,D-f),tweenEasing:0,...draw(f>=D-2?D:f)})
+   const make=g=>compact(frames.map(k=>({duration:k.duration,tweenEasing:0,...g(k)})))
+   const r={name:n}
+   if(frames.some(k=>k.x||k.y))r.translateFrame=make(k=>({x:round(k.x||0),y:round(k.y||0)}))
+   if(frames.some(k=>k.r))r.rotateFrame=make(k=>({rotate:round(k.r||0)}))
+   if(frames.some(k=>k.sx))r.scaleFrame=make(k=>({x:round(k.sx||1),y:round(k.sy||1)}))
+   if(Object.keys(r).length>1)out.bone.push(r)
+  }
+  channel('Hips',f=>({x:get('x',f),y:-get('y',f),r:get('lean',f)*.3+get('hip',f)*.55,sx:1-get('q',f)*.7,sy:1+get('q',f)}))
+  channel('Torso',f=>({r:get('lean',f-1)*.8-get('hip',f)*.35}))
+  channel('Neck',f=>({r:get('head',f-2)*.3,y:-.05*get('y',f-2)}))
+  channel('Head',f=>({r:get('head',f-3)*.95-.35*get('lean',f-3),y:-.07*get('y',f-4)}))
+  // Elbows and wrists trail the shoulder by a few frames.
+  channel('UpperL',f=>({r:get('uL',f)}));channel('ForeL',f=>({r:get('fL',f-3)}))
+  channel('UpperR',f=>({r:get('uR',f)}));channel('ForeR',f=>({r:get('fR',f-3)}))
+  if(name==='Mali'){
+   // Keep the bowl of gold level while the arm moves underneath it.
+   channel('HandL',f=>({r:get('hL',f)*.5-.86*(get('uL',f)+get('fL',f-3)+get('lean',f)*1.1)}))
+   channel('HandR',f=>({r:get('hR',f-5)}))
+  }else if(name==='Chang'){
+   channel('ArmL',f=>({r:get('aL',f)}));channel('ArmR',f=>({r:get('aR',f)}))
+   channel('HandL',f=>({r:get('hL',f-4)+.4*(get('aL',f-5)-get('aL',f))}))
+   channel('HandR',f=>({r:get('hR',f-4)+.4*(get('aR',f-5)-get('aR',f))}))
+   channel('EarL',f=>({r:get('ear',f-3)}));channel('EarR',f=>({r:-get('ear',f-4)}))
+   channel('TrunkA',f=>({r:get('tA',f-1)}));channel('TrunkB',f=>({r:get('tB',f-4)}));channel('TrunkC',f=>({r:get('tC',f-7)}))
+  }else channel('HandR',f=>({r:get('hR',f-5)}))
+  // These joints only follow. Motion Kit solves their rotation.
+  for(const n of ['HairA','HairB','HairC','Sash','Garland','GoldL','GoldR'])channel(n,f=>({r:.001*Math.sin(PI*f/D)+1e-3}))
+  // Whole-lid swaps never show two sets of lashes.
+  const shut=name==='Ton'
+   ?(loop?[[150,196]]:{Ready:[[4,30]],Catch:[[6,34]],Cast:[[4,20]],Draw:[[6,28]],Refill:[[4,22],[32,46]]}[clip]||[])
+   :(loop?[[70,77],[176,183],[188,194]]:{Cheer:[[18,34],[42,56]],Celebrate:[[20,34],[70,100]],Triumph:[[22,40],[118,142]],Jackpot:[[24,44],[70,116],[170,196]],Catch:[[20,30]]}[clip]||[[D>>1,(D>>1)+7]])
+  const color=[];let at=0,on=0
+  for(const [a,b] of shut){color.push({duration:a-at,color:{aM:0}},{duration:b-a,color:{aM:100}});at=b}
+  color.push({duration:D-at,color:{aM:0}})
+  if(arm.slot.some(s=>s.name==='Lids'))out.slot.push({name:'Lids',colorFrame:color})
+ }
+}
 export function applySprings(arm,bake){
-  if(bake.fps!==arm.frameRate||bake.unit!==1000)throw Error('Unexpected Motion Kit format')
-  for(const clip of arm.animation){
-    const turns=bake.actors[arm.name]?.[clip.name]
-    if(!turns)throw Error('Missing Motion Kit pass for '+arm.name+' '+clip.name)
-    for(const [joint,values] of Object.entries(turns)){
-      const track=clip.bone.find(b=>b.name===joint)
-      if(!track||values.length!==clip.duration||!values.every(Number.isInteger)){
-        throw Error('Rebake with python cast/bake.py for '+arm.name+' '+clip.name+' '+joint)
-      }
-      track.rotateFrame=compact(values.map(n=>({duration:1,tweenEasing:0,rotate:n/bake.unit})))
-    }
-  }
-}
-const peak=(t,c,w)=>{let v=(t-c)/w;return Math.abs(v)>1?0:(.5+.5*cos(v*PI))}
-// [contact, half-width, height] in normalized clip time. Each silhouette
-// has a wind-up, a separate hand/ear follow-through and a soft landing.
-const accents={
-  Ready:[[.23,.22,.24],[.53,.31,-.68],[.82,.12,.12]],
-  Catch:[[.11,.11,-.42],[.35,.21,1],[.63,.155,-.25],[.81,.096,.09]],
-  Cheer:[[.09,.09,-.38],[.28,.19,1],[.5,.12,-.29],[.68,.155,.53],[.87,.08,-.08]],
-  Celebrate:[[.09,.09,-.45],[.24,.14,1],[.42,.105,-.28],[.58,.14,.81],[.74,.1,-.18],[.85,.075,.095]],
-  Triumph:[[.075,.075,-.51],[.22,.15,.96],[.366,.087,-.18],[.51,.135,.77],[.65,.092,-.31],[.775,.12,1],[.905,.048,-.11]]
-}
-export function animate(i,arm) {
-  for(const [name,duration] of [['Idle',[202,230,183][i]],['Ready',36],['Catch',54],['Cheer',66],['Celebrate',108],['Triumph',132],
-    ...Object.entries(powerGestures).map(([name,g])=>[name,g.duration])]) {
-    const gesture=powerGestures[name]
-    const idle=name==='Idle',win=name==='Celebrate',grand=name==='Triumph',cheer=name==='Cheer',ready=name==='Ready'
-    const rise=grand?51:win?37:cheer?29:ready?18:20
-    const impact=grand?1.27:win?1.1:cheer?1:.88
-    const clip={name,duration,playTimes:idle?0:1,fadeInTime:0,bone:[],slot:[]}
-    arm.animation.push(clip)
-    function channel(n,draw) {
-      if(!arm.bone.some(b=>b.name===n))throw Error('Bad bone '+n)
-      const record={name:n}, frames=[]
-      for(let frame=0;frame<duration;frame+=2) {
-        if(gesture){
-          const tick=frame>=duration-2?duration:frame
-          frames.push({duration:2,tweenEasing:0,...draw(tick)})
-          continue
-        }
-        const t=frame>=duration-2?1:frame/(duration-1)
-        const phase=t*tau, w=idle?sin(phase):0
-        // preparation, lift and damped recoil. The second beat lags the first.
-        const lift=(delay=0)=>idle?0:accents[name].reduce((s,[at,width,h])=>s+h*peak(t,at+delay,width),0)
-        const a=lift(),v=lift(.041),turn=idle?sin(phase*2+i)*.42:
-          (grand?sin(phase*1.8):cheer?sin(phase):win?sin(phase*1.35):ready?-1:sin(phase+.38))*sin(PI*t)
-        const props=draw({t,w,phase,lift,a,v,turn})
-        frames.push({duration:Math.min(2,duration-frame),tweenEasing:0,...props})
-      }
-      const framesFor=f=>frames.map(k=>({duration:k.duration,tweenEasing:0,...f(k)}))
-      if(frames.some(k=>k.x||k.y))record.translateFrame=framesFor(k=>({x:round(k.x||0),y:round(k.y||0)}))
-      if(frames.some(k=>k.r))record.rotateFrame=framesFor(k=>({rotate:round(k.r||0)}))
-      if(frames.some(k=>k.sx||k.sy))record.scaleFrame=framesFor(k=>({x:round(k.sx??1),y:round(k.sy??1)}))
-      if(frames.some(k=>k.o!==undefined)){
-        // Eyelids are distinct poses. Never cross-fade two sets of lashes.
-        const colorFrame=framesFor(k=>({color:{aM:Math.round(100*clamp(k.o||0))}}))
-        if(n.startsWith('Lid'))for(const k of colorFrame){delete k.tweenEasing;k.color.aM=k.color.aM>=48?100:0}
-        clip.slot.push({name:n,colorFrame:compact(colorFrame)})
-      }
-      for(const key of ['translateFrame','scaleFrame','rotateFrame'])if(record[key])record[key]=compact(record[key])
-      if(Object.keys(record).length>1)clip.bone.push(record)
-    }
-    if(gesture){
-      performPower(i,gesture,channel)
-      continue
-    }
-    const direction=[1,-1,1][i]
-    channel('Torso',({a,w,turn})=>({y:-w*9-a*rise,x:direction*(w*4+a*5+turn*(grand?17:9)),r:direction*(w*1.05+a*1.25+turn*1.6)}))
-    channel('Neck',({w,v,a,turn})=>({y:-4.1*w-5*v,r:direction*(-w*.63+2.6*(a-v)+turn*.52)}))
-    channel('Head',({w,v,phase,lift,turn})=>({r:direction*(idle?2.2*sin(phase)+.87*sin(phase*2):-(ready?4.7:4.3*impact)*lift(.054)+turn*2.1),y:-2.6*w-6*v}))
-    if(i<2)for(const [k,n] of ['LidL','LidR'].entries())channel(n,({t})=>{
-      const at=idle?(i?.61:.28):grand?.09:win?.13:cheer?.10:.165
-      const blink=ready?0:peak(t,at,idle?.035:grand?.043:win?.052:.082)+(grand?peak(t,.645,.038):0)
-      return {o:clamp((blink-.12)*2.8)}
-    })
-    if(i===0) {
-      for(const [k,n] of ['HairL','HairR'].entries())channel(n,({turn,lift,phase})=>({r:(idle?2.3*sin(phase-.5):0)-(k?1:-1)*4.8*impact*lift(.08)-2.3*turn}))
-      for(const [k,n] of ['GoldL','GoldR'].entries())channel(n,({phase,lift})=>({r:idle?3.4*sin(phase*2+.4*k):(k?-1:1)*(lift(.076)*13-lift(.003)*5)}))
-      channel('Hibiscus',({w,lift})=>({r:1.45*w+3.5*lift(.08)}))
-      channel('Offering',({w,a,v,turn})=>({x:-2.8*w-v*4+turn*8,y:-7*w-a*(grand?43:win?33:cheer?30:23),r:w*1.25-3.2*v+2.7*turn}))
-    }else if(i===1) {
-      for(const [k,n] of ['EarL','EarR'].entries())channel(n,({phase,lift})=>({r:(k?1:-1)*(idle?4.8*sin(2*phase+.15*k):lift(.044)*12*impact)}))
-      for(const [k,n] of ['ArmL','ArmR'].entries())channel(n,({phase,lift,turn})=>({r:(k?1:-1)*(idle?4*sin(phase*2+.5*k):17*impact*lift(k*.046))+5*turn,y:-18*impact*lift(.04*k)}))
-      channel('Garland',({w,v})=>({r:w*2+3*v,y:w*3+4*v}))
-      channel('Flower',({w,v})=>({r:4.4*w-6.3*v}))
-      channel('Trunk',({w,phase,lift,turn})=>({r:idle?3.4*w+1.35*sin(phase*2):-11.6*impact*lift(.028)+turn*3}))
-    }else{
-      channel('BlasterHands',({w,a,v,phase,turn})=>({r:idle?2.1*sin(phase*2):-a*7.8*impact+turn*2,x:-3*w-v*15,y:-5*w-14*a+2*v}))
-      channel('Necklace',({w,v})=>({r:2*w+2.5*v,y:-w*3-v*4}))
-      channel('Glasses',({w,v})=>({r:.7*w+1.6*v,y:-2*w-4.4*v}))
-    }
-    for(const [j,n] of ['Gleam','Jewelry'].entries())channel(n,({t})=>{
-      const p=peak(t,(idle?.21+.1*i:.31)+j*(idle?.42:.24),idle?.084:.18)+(grand?peak(t,.79+j*.055,.12):0)
-      return {r:85*t,o:p,sx:.3+p,sy:.3+p}
-    })
-    if(i>0)channel('Stream',({t})=>{
-      const p=idle||ready?0:grand?peak(t,.245,.116)+peak(t,.54,.115)+peak(t,.794,.112):
-        peak(t,win||cheer?.31:.43,win?.16:.19)+(win||cheer?peak(t,.66,.12):0)
-      return {o:clamp(p*2),sx:.05+p*.81,sy:.08+p,r:(1-p)*6}
-    })
-    for(let k=0;k<5;k++)channel('Droplet'+k,({t})=>{
-      if(idle||ready)return {o:0}
-      const base=grand?(t>.716?.716:t>.44?.44:.15):win||cheer?(t>.56?.56:.2):.27
-      const u=clamp((t-base-k*(grand?.011:.018))/(grand?.22:win||cheer?.282:.45))
-      const angle=(k-2)*.25+(i===0?0:i===1?.85:1.25),v=(i===0?218:130)*impact
-      return {x:v*sin(angle)*u,y:-v*cos(angle)*u+u*u*(i===0?160:67),r:angle*57.3+u*58,
-        o:clamp(u*10)*clamp((1-u)*3)}
-    })
-  }
+ for(const clip of arm.animation)for(const [joint,values] of Object.entries(bake[arm.name]?.[clip.name]||{})){
+  const t=clip.bone.find(b=>b.name===joint)
+  if(!t||values.length!==clip.duration)throw Error('Rebake '+arm.name+' '+clip.name+' '+joint)
+  const chain=clip.bone.filter(b=>b.name===joint||b.name.startsWith(joint)&&/^[1-6]$/.test(b.name.slice(joint.length)))
+  for(const b of chain)b.rotateFrame=compact(values.filter((_,f)=>f%2===0).map((n,j)=>({duration:Math.min(2,values.length-2*j),tweenEasing:0,rotate:round(n/1000/chain.length)})))
+ }
 }

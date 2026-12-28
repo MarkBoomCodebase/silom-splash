@@ -1,453 +1,354 @@
-import { Color, Graphics, Node, Sprite, dragonBones } from 'cc'
+import { Node } from 'cc'
 import { Kit } from './Kit'
+import { Stagecraft, back, clamp, hue, out, smooth, who } from './Stagecraft'
 
-const clamp = (t: number) => Math.max(0, Math.min(1, t))
-const arc = (u: number) => 4 * u * (1 - u)
-const at = (t: number, start: number, span: number) => clamp((t - start) / span)
-const out = (u: number) => 1 - (1 - clamp(u)) ** 3
-const glide = (u: number) => u * u * (3 - 2 * u)
-const pi = Math.PI
-const colors = ['#ff4465', '#3aebff', '#3df68c', '#ffb53b']
+type Prompt = (name: string, text: string, y: number, fn: () => void, size?: number) => Node
 const shade = ['#680934', '#092c72', '#003a42', '#371774']
-const gold = '#fff4a2'
-const styles = ['flower', 'bubble', 'coin', 'star'] as const
+const music = ['pick', 'free', 'hold', 'hold']
+// One continuous scene: two shots of the journey, a close-up, then the title.
+export const SHOT = 2.6, HIT = 5.2, TITLE = 6.7
+const AUTO = 9.4, LANE = 1010
+const captions = [
+    ['Mali runs through the dark market', 'Her blessing water wakes the bowls'],
+    ['A flood rolls down Silom Road', 'Chang leaps over the sky train'],
+    ['Ton races across the rooftops', 'He takes aim at the golden tank'],
+    ['Three friends join the water parade', 'They put their powers together'],
+]
+const lure = ['Match 3 prizes', 'Spin the wheel', 'Lock the coins', 'Collect the gold']
 
-// A prologue only reads the already selected feature. Its events advance
-// on Kit's scene clock and never draw, award or change the game result.
+// The journey only presents the feature that Rules already selected. It runs on
+// its own clock, so a tap can jump to the title without changing a result.
 class CueSheet {
+    clock = 0
     private tracks: ((age: number) => void)[] = []
     private cues: { time: number, act: () => void, played: boolean }[] = []
-    ended = false
     frame(fn: (age: number) => void) { this.tracks.push(fn) }
     on(time: number, act: () => void) { this.cues.push({ time, act, played: false }) }
-    draw(age: number, calm: boolean) {
-        if (this.ended) return
-        if (!calm) for (const cue of this.cues) {
-            if (age >= cue.time && !cue.played) {
-                cue.played = true
-                cue.act()
-            }
-        }
-        for (const render of this.tracks) render(age)
+    // Cues that a skip passes over stay silent.
+    jump(time: number) {
+        for (const cue of this.cues) if (cue.time < time - .001) cue.played = true
+        this.clock = Math.max(this.clock, time)
+    }
+    draw(quiet = false) {
+        if (!quiet) for (const cue of this.cues) if (!cue.played && this.clock >= cue.time) { cue.played = true; cue.act() }
+        for (const render of this.tracks) render(this.clock)
     }
 }
 
 export class Story {
-    constructor(private k: Kit) {}
+    private craft: Stagecraft
+    constructor(private k: Kit, private prompt: Prompt) { this.craft = new Stagecraft(k) }
 
-    open(index: number, done: () => void, powers: readonly number[] = [0,1,2]) {
-        const k = this.k, scene = new CueSheet()
-        const p = k.group(k.root, 'SilomStory')
-        const duration = [3.76, 3.84, 3.92, 3.68][index]
-        const solo = index === 3 && powers.length === 1
-        const title = ["MALI'S WISH", "CHANG'S WAVE", "TON'S GOLD", solo ? "THE LUCKY MEDAL" : "THE SILOM TRIO"][index]
-        const captions = [
-            ['Mali catches golden coins', 'Three mystery bowls appear!'],
-            ['Chang calls the water', 'A wheel rises from the waves!'],
-            ['Ton takes aim', 'The splash locks the gold!'],
-            solo ? ['One medal lights up', ['Mali powers up!', 'Chang powers up!', 'Ton powers up!'][powers[0]]] :
-                ['Three friends join forces', 'Their powers unite!']
-        ][index]
-        this.street(scene, p, index)
-        this.k.label(p, title, 375, 158, 58, 661, gold, shade[index], 7)
-        this.fanfare(scene, p, index)
-        const action = k.group(p, 'StoryAction')
-        switch (index) {
-            case 0: this.mali(scene, action); break
-            case 1: this.chang(scene, action); break
-            case 2: this.ton(scene, action); break
-            case 3: this.trio(scene, action, powers); break
-        }
+    open(index: number, practice: boolean, done: () => void, powers: readonly number[] = [0, 1, 2]) {
+        const k = this.k, s = new CueSheet(), root = k.root
+        const cast = index < 3 ? index : powers.length === 1 ? powers[0] : 3
+        const p = k.group(root, 'SilomStory')
+        this.craft.backdrop(p, cast)
+        const night = k.veil(p, 375, 667, 750, 1334, '#050720')
+        const stage = k.group(p, 'Journey')
+        let dusk = -1
+        const dark = [.62, .12, .5, .1][cast]
+        s.frame(t => {
+            const v = dark * (1 - smooth((t - .3) / (HIT - 1))) + .16 * smooth((t - TITLE) / .3)
+            if (Math.abs(v - dusk) > .008) night.cover(dusk = v)
+            stage.active = t < HIT
+        })
+        ;[this.mali, this.chang, this.ton, this.trio][cast].call(this, s, stage)
+        this.closeup(s, p, cast)
+        const card = this.card(s, p, index, cast)
 
-        // Keep captions in front of the foam crest regardless of when a rig mounts.
-        const front = k.group(k.root, 'StoryCaptions')
-        this.light(front, 375, 1158, 1310, 459, '#020929', 245)
-        this.light(front, 375, 1137, 1024, 201, shade[index], 235)
-        const caption = k.label(front, captions[0], 375, 1129, 47, 702, '#fffef3', shade[index], 6)
+        const front = k.group(root, 'StoryCaptions')
+        const plate = k.group(front, 'CaptionPlate', 375, 1196)
+        k.rect(plate, 0, 0, 720, 82, '#f2b73d', 41)
+        k.rect(plate, 0, 0, 712, 74, shade[cast], 37)
+        const caption = k.label(plate, captions[cast][0], 0, 0, 38, 668, '#fffef0', '#1a0c44', 4)
+        s.frame(t => {
+            const beat = t < SHOT ? 0 : 1, ease = k.calm ? 1 : out((t - beat * SHOT) / .3)
+            plate.active = t < HIT
+            k.text(caption, captions[cast][beat])
+            k.pos(plate, 375, 1196 + 150 * (1 - (beat ? 1 : ease)))
+            k.alpha(caption, 255 * ease)
+        })
+        k.label(front, practice ? 'PRACTICE  ·  NO CREDIT CHANGE' : 'SILOM SPLASH', 375, 59, 34, 710, '#fff1a8', shade[cast], 5)
         const skip = k.group(front, 'SkipStory', 375, 667, 750, 1334)
-        k.label(skip, 'TAP TO SKIP', 0, 569, 31, 406, '#ffefae', '#080f34', 5)
+        const skipText = k.label(skip, 'TAP TO SKIP', 0, 619, 29, 406, '#ffefae', '#080f34', 4)
+
+        let left = false, titled = false
         const leave = () => {
-            if (scene.ended) return
-            scene.ended = true
+            if (left) return
+            left = true
+            k.audio.loop(music[cast])
             done()
         }
-        k.hit(skip, leave)
-        const split = [2.02, 1.78, 2.04, 2.06][index]
-        scene.frame(t => {
-            const last = k.root.children.length - 1
-            if (k.root.children[last] !== front) front.setSiblingIndex(last)
-            const first = t < split
-            k.text(caption, captions[first ? 0 : 1])
-            const ease = glide(clamp(Math.abs(t - split) / .16))
-            k.alpha(caption, 255 * ease)
-            k.pos(caption, 375, 1129 + (first ? -1 : 1) * (1 - ease) * 16)
+        const title = () => {
+            if (titled) return
+            titled = true
+            card.setSiblingIndex(p.children.length - 1)
+            if (index > 2) { skipText.active = false; return }
+            // The title waits for the player. Its scene name tells tools so.
+            root.name = 'Intro' + index
+            k.remove(skip)
+            k.hit(k.group(front, 'EnterFeature', 375, 564, 750, 1128), leave)
+            this.prompt('StartBonus', 'TAP TO START', 1212, leave, 51)
+        }
+        k.hit(skip, () => {
+            if (titled) { leave(); return }
+            k.audio.loop(music[cast])
+            s.jump(TITLE)
         })
-        scene.draw(k.calm ? duration - .35 : 0, k.calm)
-        k.tick((_, t) => {
-            if (scene.ended) return
-            if (t >= (k.calm ? 1.25 : duration)) { leave(); return }
-            if (!k.calm) scene.draw(t, false)
+        const cues: [number, string][] = [[HIT, 'impact'], [HIT + .05, 'cheer'],
+            [HIT + .25, 'pour'], [TITLE, 'win']]
+        for (const [time, name] of cues) s.on(time, () => k.sound(name))
+        s.on(TITLE, title)
+        s.on(TITLE + 3.2, () => k.audio.loop(music[cast]))
+        if (k.calm) {
+            k.audio.loop(music[cast])
+            s.clock = TITLE + 1
+            s.draw(true)
+            title()
+            if (index > 2) k.after(1.4, leave)
+            return
+        }
+        s.draw(true)
+        k.tick(dt => {
+            if (left) return
+            s.clock += dt
+            s.draw()
+            if (index > 2 && s.clock >= AUTO) leave()
         })
     }
 
-    // A single expanding reflection bridges the hero gesture and the reveal.
-    // The brightest area remains behind the prize, clear of faces and captions.
-    private fanfare(s: CueSheet, p: Node, index: number) {
-        const k = this.k, when = [2.04, 1.72, 2.78, 2.16][index]
-        const ring = k.radiance(p, 375, 824, 618, 379, '#ffe3a2', 1)
-        const halo = k.radiance(p, 375, 842, 1140, 491, '#ffe090')
-        const glints = Array.from({length: 12}, (_, i) => {
-            const n = k.group(p, 'FanLight')
-            k.radiance(n, 0, 0, 204, 61, colors[index])
-            k.img(n, 'star', 0, 0, 71, 28)
-            n.angle = i * 30 + 11
-            return n
-        })
+    // The host leaps at the viewer with the whole body in frame.
+    private closeup(s: CueSheet, p: Node, cast: number) {
+        const k = this.k, c = this.craft
+        const gold = c.fountain(p, 'coin', 46, 375, 760, { vx: 520, vy: 1050, life: 1.7, spread: .5, size: 64 })
+        const spray = c.fountain(p, cast === 0 ? 'flower' : 'drop', 26, 375, 760, { vx: 600, vy: 900, life: 1.5, spread: .3, size: 58, seed: 60 })
+        gold.launch(HIT); spray.launch(HIT + .05)
+        s.frame(gold.draw); s.frame(spray.draw)
+        const node = k.still(p, cast === 3 ? 'trio-mega' : 'pose-' + who[cast] + '-close', 375, 620, 750, 900)
         s.frame(t => {
-            const u = at(t, when, 1.38)
-            const rise = out(u)
-            k.scale(ring, .16 + 1.37 * rise)
-            k.alpha(ring, 161 * arc(Math.sqrt(u)) + 51 * rise)
-            k.scale(halo, .09 + 1.21 * rise)
-            k.alpha(halo, 113 * arc(u) + 108 * rise)
-            glints.forEach((n, i) => {
-                const a = n.angle * pi / 180
-                const v = at(t, when + i % 3 * .06, 1.21)
-                const d = out(v)
-                k.pos(n, 375 + Math.cos(a) * 368 * d, 810 - Math.sin(a) * 228 * d)
-                k.scale(n, .3 * d + .78 * arc(v))
+            const u = t - HIT
+            node.active = u >= 0 && t < TITLE
+            if (!node.active) return
+            k.scale(node, (.25 + .75 * back(u / .34)) * (1 + .05 * u))
+            k.pos(node, 375, 620 + 260 * (1 - out(u / .3)))
+            node.angle = 5 * Math.sin(u * 3)
+        })
+        s.frame(c.flash(p, HIT - .05, .34, .42))
+    }
+
+    private card(s: CueSheet, p: Node, index: number, cast: number) {
+        const k = this.k, c = this.craft, card = k.group(p, 'TitleCard')
+        s.frame(c.rain(card, cast === 0 ? 'flower' : cast === 1 ? 'drop' : 'coin', 12, 40, .22))
+        s.frame(cast === 3
+            ? c.pose(card, 'trio-super', 375, 470, 700, TITLE, { hop: 12, beat: 1, tilt: 1.4, dy: 60 }).draw
+            : c.pose(card, 'pose-' + who[cast] + '-big', 375, 450, 640, TITLE, { hop: 26, beat: 1.2, tilt: 4, dy: 60 }).draw)
+        const burst = c.fountain(card, 'star', 24, 375, 870, { vx: 520, vy: 760, life: 1, size: 52 })
+        burst.launch(TITLE + .16)
+        s.frame(burst.draw)
+        const badge = k.group(card, 'FeatureTitle', 375, 888)
+        k.img(badge, 'entry' + index, 0, 0, 690, 377)
+        const plate = k.img(card, ['red', 'blue', 'green', 'violet'][cast], 375, 1108, 470, 72)
+        k.label(plate, lure[index], 0, -1, 37, 410, '#ffffff', shade[cast], 4)
+        s.frame(t => {
+            const u = t - TITLE
+            card.active = u >= 0
+            // The wordmark drops from close to the viewer and lands once.
+            const land = out(u / .2)
+            k.scale(badge, (1.7 - .7 * land) * (1 + .06 * Math.sin(Math.PI * clamp((u - .2) / .24))))
+            k.alpha(badge, 255 * clamp(u * 22))
+            k.scale(plate, back((u - .34) / .34))
+        })
+        s.frame(c.flash(card, TITLE + .14, .3, .3))
+        return card
+    }
+
+    private spray(s: CueSheet, p: Node, kind: string, count: number, x: number, y: number, when: number, o = {}) {
+        const f = this.craft.fountain(p, kind, count, x, y, o)
+        f.launch(when)
+        s.frame(f.draw)
+    }
+
+    // A runner crosses the shot with a hop, a lean and a splash at each step.
+    private runner(s: CueSheet, p: Node, key: string, width: number, foot: number, path: (t: number) => { x: number, up?: number, tilt?: number, on: boolean, dry?: boolean }, stride = 5.4) {
+        const k = this.k, n = k.still(p, key, 0, 0, width)
+        const steps = k.calm ? [] : [0, 1, 2, 3, 4, 5].map(() => k.img(p, 'drop', 0, 0, 34, 34))
+        s.frame(t => {
+            const at = path(t), beat = Math.abs(Math.sin(t * stride)), up = at.up ?? 0
+            n.active = at.on
+            k.pos(n, at.x, foot - width / 2 - up - 26 * beat)
+            k.scale(n, 1 + .035 * (1 - beat), 1 - .035 * (1 - beat))
+            n.angle = -(at.tilt ?? 0) + 3.5 * Math.cos(t * stride)
+            steps.forEach((d, i) => {
+                const f = (t * 2.6 + i / 6) % 1
+                d.active = at.on && !at.dry
+                k.pos(d, at.x - 40 - 150 * f, foot - 14 - 170 * f * (1 - f) * (1 + i % 3 * .5))
+                k.scale(d, 1 - f); d.angle = 60 + 90 * f
             })
         })
-    }
-
-    private light(p: Node, x: number, y: number, w: number, h: number, tone: string, opacity: number) {
-        const n = this.k.img(p, 'glow', x, y, w, h)
-        const c = new Color().fromHEX(tone)
-        c.a = opacity
-        n.getComponent(Sprite)!.color = c
         return n
     }
 
-    private street(s: CueSheet, p: Node, index: number) {
-        const k = this.k
-        k.rect(p, 375, 667, 750, 1334, shade[index], 0, 148)
-        this.light(p, 375, 462, 968, 930, colors[index], 221)
-        this.light(p, 375, 481, 614, 650, '#ffffaf', 243)
-        this.light(p, 375, 90, 1290, 362, shade[index], 207)
-        // Two strands of festival lights recede into Silom Road. The lamps
-        // brighten in sequence without moving the camera or the text.
-        const wire = k.group(p, 'StringLights')
-        const g = wire.addComponent(Graphics)
-        g.lineWidth = 3
-        g.strokeColor = new Color(255, 212, 125, 233)
-        const lamps: Node[] = []
-        for (const side of [-1, 1]) {
-            g.moveTo(375, -84)
-            for (let j = 1; j <= 9; j++) {
-                const x = 375 + side * j * 43, y = 84 - 61 * (j / 9) ** 2
-                g.lineTo(x, -y)
-                const bulb = k.group(p, 'PetalLight', x, y + 5)
-                this.light(bulb, 0, 0, 64, 64, j % 2 ? colors[index] : '#ffcf58', 237)
-                k.img(bulb, j % 3 ? 'star' : 'flower', 0, 0, j % 3 ? 25 : 40, j % 3 ? 25 : 36)
-                lamps.push(bulb)
-            }
-            g.stroke()
-        }
-        k.img(p, 'flower', 375, 85, 69, 62)
-        const drift = Array.from({length: 12}, (_, j) => k.img(p, j % 3 ? styles[index] : 'star', 0, 0, j % 2 ? 45 : 31, j % 2 ? 43 : 30))
-        s.frame(t => {
-            lamps.forEach((n, j) => k.scale(n, .74 + .51 * Math.cos(t * 2.84 - j % 9 * .39) ** 6))
-            drift.forEach((n, j) => {
-                const u = (j * .618 + t * .214) % 1
-                n.angle = 36 * j + 120 * u
-                k.pos(n, 375 + (j % 2 ? 1 : -1) * (283 + 50 * Math.cos(j + u * 6)), 1118 - u * 918)
-                k.alpha(n, 218 * Math.sin(pi * u))
-            })
-        })
-    }
-
-    private hero(s: CueSheet, p: Node, id: number, x: number, y: number, size: number, start: number, pose: string) {
-        const k = this.k
-        const actor = k.actor(p, id, x, y, size, k.calm ? 'Idle' : pose)
-        // A curved float follows the character, hiding the lower cut of the bust.
-        const float = k.group(actor, 'FestivalFloat', 0, size * .427)
-        const crest = float.addComponent(Graphics)
-        k.scale(float, size / 500)
-        for (const [offset, ink] of [[-5, '#672411'], [0, '#ffcf25'], [5, '#fff7b3'],
-                [9, shade[id]], [14, colors[id]]] as const) {
-            crest.fillColor = new Color().fromHEX(ink)
-            crest.moveTo(-207, 27 + offset)
-            crest.quadraticCurveTo(0, -179 + offset, 207, 27 + offset)
-            crest.quadraticCurveTo(0, -41 + offset, -207, 27 + offset)
-            crest.close()
-            crest.fill()
-        }
-        for (const side of [-1, 1]) {
-            k.img(float, 'flower', 169 * side, -11, 76, 70)
-            k.img(float, 'star', 133 * side, 15, 48, 48)
-        }
-        k.img(float, 'flower', 0, 37, 87, 79)
-        s.frame(t => {
-            const u = out(at(t, start, .65))
-            k.scale(actor, .8 + .2 * u)
-            k.alpha(actor, 255 * u)
-            k.pos(actor, x, y + 138 * (1 - u))
-        })
-        return actor
-    }
-
-    // Keep a pool of light at the landing site. The crossing glint peaks
-    // on contact, then the gold remains visible as the next prize arrives.
-    private landing(s: CueSheet, p: Node, x: number, y: number, size: number, hue: string, when: number) {
-        const k = this.k
-        const pool = k.radiance(p, x, y, size * 2.05, size * 1.66, hue)
-        const shine = k.radiance(p, x, y, size * 1.94, size * .19, '#fff5c3')
-        s.frame(t => {
-            const rise = out(at(t, when - .11, .28))
-            const settle = glide(at(t, when + .18, 1.04))
-            k.scale(pool, rise * (1 + .12 * settle))
-            k.alpha(pool, 203 - 100 * settle)
-            k.scale(shine, rise * (1 + .4 * settle))
-            k.alpha(shine, 215 * (1 - settle))
-        })
-    }
-
-    // Tangent-aligned glows overlap along the parabola and keep travelling
-    // into the target after impact. No frame history is needed on slow phones.
-    private flight(s: CueSheet, p: Node, key: string, size: number, x0: number, y0: number, x1: number, y1: number,
-                   lift: number, delay: number, span: number, hue: string, origin?: () => [number,number]) {
-        const k = this.k
-        const path = k.group(p, 'StoryTrail')
-        const tail = Array.from({length: 10}, () => k.radiance(path, 0, 0, 1, 1, hue))
-        const core = k.radiance(path, 0, 0, size * 1.92, size * 1.92, hue)
-        const item = k.img(path, key, 0, 0, size, size)
-        const point = (node: Node, u: number) => k.pos(node, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u - lift * arc(u))
-        s.frame(t => {
-            const raw = (t - delay) / span
-            const u = clamp(raw)
-            path.active = raw > 0 && raw < 1.57
-            if (!path.active) return
-            if (origin) {
-                // Sample the moving nozzle only once at the point of release.
-                ;[x0, y0] = origin()
-                origin = undefined
-            }
-            tail.forEach((n, j) => {
-                const v = raw - .054 * (j + .5)
-                n.active = v > 0 && v < 1
-                if (!n.active) return
-                const dx = x1 - x0, dy = y1 - y0 - 4 * lift * (1 - 2 * v)
-                const fade = 1 - j / tail.length
-                point(n, v)
-                n.angle = -Math.atan2(dy, dx) * 180 / pi
-                k.scale(n, 34 + Math.hypot(dx, dy) * .22, size * (.2 + .64 * fade))
-                k.alpha(n, 147 * fade * out(v * 10) * out((1 - v) * 10))
-            })
-            point(core, u)
-            k.alpha(core, 187 * out(u * 6) * (1 - glide(at(raw, .94, .56))))
-            point(item, u)
-            const r = out(u * 4) * clamp((1 - u) * 12)
-            k.scale(item, key === 'coin' ? r * (.16 + .84 * Math.abs(Math.cos(u * pi * 2))) : r, r)
-            item.angle = (1 - u) * (x1 < x0 ? -117 : 117)
-        })
-        return item
-    }
-
+    // Lanterns light one by one as Mali runs. Her water then fills three bowls.
     private mali(s: CueSheet, p: Node) {
-        const k = this.k
-        const actor = this.hero(s, p, 0, 375, 512, 507, 0, 'Draw')
-        const basin = k.img(p, 'bowl0', 375, 777, 391, 295)
-        const blossom = k.img(p, 'flower', 375, 849, 83, 76)
-        s.on(.68, () => k.pose(actor, 'Catch'))
-        for (let i = 0; i < 3; i++) {
-            const start = .18 + i * .33
-            this.flight(s, p, 'coin', 101, i === 1 ? 706 : 38, 643 + i * 61, 322 + i * 53, 666,
-                82 + 21 * i, start, .94, '#ffcf30')
-            s.on(start + .94, () => {
-                k.sound('coin')
-                k.fx(322 + 53 * i, 676, 'star', 5)
-            })
-        }
+        const k = this.k, c = this.craft
+        const street = k.group(p, 'Market'), move = c.band(street, 'market', 950, 1180, 420)
+        const lamps = [0, 1, 2, 3, 4].map(i => {
+            const n = k.group(street, 'Lantern', 0, 0)
+            const glow = k.radiance(n, 0, 20, 300, 300, '#ffab3d')
+            const body = k.img(n, 'lantern', 0, 0, 104, 150)
+            s.on(.35 + i * .44, () => k.sound('lantern'))
+            return { n, glow, body, i }
+        })
         s.frame(t => {
-            const caught = [1.12,1.45,1.78].reduce((n, beat) => n + arc(at(t, beat, .29)), 0)
-            const hold = out(t / .52) * (1 - glide(at(t, 1.96, .46))) * (1 + .044 * caught)
-            k.scale(basin, hold)
-            k.scale(blossom, hold)
-            blossom.angle = 55 * t
+            street.active = t < SHOT + .5
+            const far = 520 * t, gone = 1000 * smooth((t - SHOT) / .5)
+            k.pos(street, 0, gone)
+            move(far)
+            for (const { n, glow, body, i } of lamps) {
+                const lit = clamp((t - .35 - i * .44) * 5)
+                k.pos(n, 330 + i * 300 - far * .52, 500 + 34 * Math.sin(i * 2.1) - gone)
+                n.angle = 5 * Math.sin(t * 3 + i)
+                // The street drops away while its lanterns fade where they hang.
+                const stay = 1 - clamp((t - SHOT) / .25)
+                k.alpha(glow, 150 * lit * stay); k.alpha(body, (110 + 145 * lit) * stay)
+                k.scale(body, 1 + .16 * Math.sin(Math.PI * clamp((t - .35 - i * .44) / .3)))
+            }
         })
-        s.on(2.04, () => {
-            k.pose(actor, 'Celebrate')
-            k.sound('bowl')
-            k.burst('Bloom', 375, 771, 1350)
-            k.fx(375, 767, 'flower', 15)
-        })
-        for (let i = -1; i <= 1; i++) {
-            const d = i === 0 ? 222 : 187
-            const arrival = 3.00 + .14 * (i + 1)
-            this.landing(s, p, 375 + i * 219, i ? 860 : 929, d, '#ffbe45', arrival - .19)
-            const bowl = k.img(p, 'bowl', 375, 790, d, d * .97)
-            const light = k.img(p, 'star', 375, 790, 74, 74)
+        this.runner(s, p, 'pose-mali-run', 500, LANE + 130, t => ({ on: t < SHOT, x: -200 + 560 * out(t / .8) + 640 * smooth((t - 2.05) / .55) }))
+        s.frame(c.rain(p, 'flower', 12, 40, .2))
+        // The second shot stays on the bowls.
+        const seat = k.group(p, 'Blessing')
+        s.frame(t => { seat.active = t >= SHOT + .1 })
+        const water = c.pose(seat, 'pose-mali-act', 285, 625, 590, SHOT + .1, { hop: 10, beat: .9, tilt: 2, dx: -420, dy: 0 })
+        const places = [[375, 1000, 270], [140, 1090, 230], [610, 1090, 230]]
+        places.forEach(([x, y, w], q) => {
+            const n = k.group(seat, 'BlessedBowl', x, y), at = SHOT + .35 + q * .12, full = 3.7 + q * .42
+            c.tray(n, q, w).fill(0)
+            const pile = n.getChildByName('Heap')!
             s.frame(t => {
-                const u = glide(at(t, arrival - .98, .98))
-                const x = 375 + i * out(u) * 219
-                const y = 775 + (i ? 66 : 117) * u - (i ? 96 : 44) * arc(u)
-                k.pos(bowl, x, y)
-                bowl.angle = -i * 15 * arc(u)
-                k.scale(bowl, out(u))
-                k.pos(light, x + d * .32, y - 46)
-                k.scale(light, u * Math.sin(pi * at(t, arrival - .37, .83)))
+                k.scale(n, back((t - at) / .36) * (1 + .1 * Math.sin(Math.PI * clamp((t - full) / .4))))
+                c.pile(pile, q, w, clamp((t - full) / .6))
             })
-            s.on(arrival, () => k.sound('bubble'))
-        }
+            this.spray(s, seat, 'coin', 14, x, y - 60, full + .1, { vx: 170, vy: 700, life: 1.1, seed: q * 20 })
+            s.on(full, () => { k.sound('bowl'); k.sound('coin', q / 2) })
+        })
+        s.on(SHOT + .5, () => k.sound('spray'))
+        s.frame(water.draw)
     }
 
+    // Chang outruns the flood, then the wave lifts him over the sky train.
     private chang(s: CueSheet, p: Node) {
-        const k = this.k
-        const actor = this.hero(s, p, 1, 375, 500, 536, 0, 'Ready')
-        s.on(.54, () => k.pose(actor, 'Cast'))
-        s.on(.81, () => {
-            k.sound('spray')
-            k.burst('Wave', 375, 562)
-        })
-        const center = this.light(p, 375, 801, 639, 543, '#69edff', 243)
-        this.landing(s, p, 375, 832, 456, '#55ddff', 2.94)
-        const wheel = k.group(p, 'RisingWheel', 375, 817)
-        k.img(wheel, 'wheel', 0, 0, 438, 438)
-        k.img(wheel, 'flower', 0, 0, 103, 94)
-        for (let i = 0; i < 12; i++) {
-            const a = i * pi / 6
-            const x = Math.sin(a) * 144, y = -Math.cos(a) * 144
-            const sector = k.img(wheel, 'star', x, y, 42, 42)
-            s.frame(t => {
-                const beat = at(t, 1.83 + ((12-i)%12)*.117, .57)
-                k.scale(sector, .7 + .88 * arc(beat))
-                sector.angle = 90 * beat
-            })
-            if (i % 2) continue
-            const side = i % 4 ? 1 : -1
-            this.flight(s, p, 'bubble', 46 + (i % 4) * 12, 375 + side * 301, 962, 375 + x, 817 + y,
-                119 + 20 * (i % 5), .81 + .059 * i, .96, '#66ecff')
+        const k = this.k, c = this.craft
+        const train = k.group(p, 'SkyTrain')
+        for (const x of [-430, -40, 350]) {
+            k.rect(train, x, 330, 74, 560, '#1c2c66')
+            k.rect(train, x - 22, 330, 12, 560, '#3f59a8')
         }
-        s.on(1.78, () => {
-            k.pose(actor, 'Triumph')
-            k.sound('wheel')
-            k.fx(375, 790, 'water', 16)
-        })
-        s.on(3.18, () => {
-            k.sound('bowl')
-            k.fx(375, 842, 'star', 7)
-        })
+        k.rect(train, 0, 88, 1230, 30, '#2a3d80')
+        k.still(train, 'train', 0, 0, 1220, 900)
+        const wall = k.group(p, 'WaveWall')
+        for (let i = 0; i < 2; i++) k.img(wall, 'curl', -i * 420, 0, 830, 1070)
         s.frame(t => {
-            const u = out(at(t, 1.68, 1.25))
-            const turn = out(at(t, 1.71, 1.62))
-            k.pos(wheel, 375, 836 + 134 * (1 - u))
-            k.scale(wheel, u * (.94 + .08 * glide(at(t, 2.55, .76))))
-            k.scale(center, out(at(t, 1.02, .81)))
-            wheel.angle = (1 - turn) * 261
+            train.active = t >= SHOT
+            k.pos(train, 1420 - 560 * (t - SHOT), 660)
+            wall.active = t < SHOT + .4
+            k.pos(wall, -330 + 210 * smooth(t / 2) + 900 * smooth((t - 1.9) / .8), 905 + 14 * Math.sin(t * 5))
         })
+        this.runner(s, p, 'pose-chang-run', 440, LANE + 50, t => ({ on: t < SHOT, x: 40 + 440 * smooth(t / 1.9) + 620 * smooth((t - 2.1) / .5), tilt: 4 }), 6.4)
+        const jump = this.k.still(p, 'pose-chang-super', 0, 0, 560)
+        s.frame(t => {
+            const u = clamp((t - SHOT - .1) / 2.3)
+            jump.active = t >= SHOT + .1
+            k.pos(jump, -230 + 640 * u ** .8, 960 - 640 * Math.sin(Math.PI * u * .8))
+            jump.angle = 16 - 34 * u
+            k.scale(jump, .85 + .3 * u)
+        })
+        const near = k.group(p, 'NearWater')
+        s.frame(c.surf(near, 1120, 520))
+        this.spray(s, p, 'drop', 30, 120, 1000, SHOT + .1, { vx: 420, vy: 980, life: 1.3, size: 54, spread: .7 })
+        this.spray(s, p, 'coin', 26, 375, 760, 4.1, { vx: 420, vy: 520, life: 1.4, spread: .8 })
+        s.on(.4, () => k.sound('trumpet')); s.on(SHOT, () => k.sound('wave')); s.on(3.9, () => k.sound('trumpet')); s.on(1.5, () => k.sound('spray'))
     }
 
+    // Ton clears two gaps in the skyline, then fires until the tank bursts.
     private ton(s: CueSheet, p: Node) {
-        const k = this.k
-        const actor = this.hero(s, p, 2, 276, 510, 482, 0, 'Ready')
-        const gun = actor.getComponentInChildren(dragonBones.ArmatureDisplay)?.armature()?.getBone('Stream')
-        const tip = (): [number,number] => {
-            if (!gun) return [419, 612]
-            const m = gun.globalTransformMatrix
-            return [276 + 482 * m.tx / 640, 510 + 482 * m.ty * (dragonBones.DragonBones.yDown ? 1 : -1) / 640]
-        }
-        s.on(.43, () => k.pose(actor, 'Cast'))
-        s.on(.67, () => k.sound('spray'))
-        for (let i = 0; i < 3; i++) {
-            const target = k.group(p, 'LockTarget', 612, 407 + i * 145)
-            const aura = k.radiance(target, 0, 0, 272, 272, '#ffce47')
-            const ring = k.img(target, 'ring', 0, 0, 157, 157)
-            const coin = k.img(target, 'coin', 0, 0, 125, 125)
-            const mark = k.img(target, 'star', -40, -43, 82, 82)
-            const strike = 1.25 + .31 * i
-            this.flight(s, p, 'bubble', 52, 419, 612, 612, 407 + i * 145, 51, .67 + i * .25, .58 + .06 * i, '#58ffff', tip)
-            s.on(strike, () => {
-                k.sound(['stop1','stop3','stop5'][i])
-                k.burst('Bloom', 612, 407 + 145 * i)
-            })
-            s.frame(t => {
-                const hit = out(at(t, strike, .32))
-                const drift = at(t, 2.16 + i * .11, .87)
-                const u = glide(drift)
-                // Keep the arc clear of Ton's head as the three locks settle.
-                const travel = i === 0 ? glide(at(drift, .28, .72)) : u
-                k.pos(target, 612 + (163 + 212 * i - 612) * travel, 407 + 145 * i + (480 - i * 145) * (i===0 ? out(drift) : u))
-                k.scale(target, out(at(t, .05 + i * .08, .34)) * (1 + .36 * u))
-                k.alpha(ring, 90 + 165 * hit)
-                k.scale(aura, hit * (.95 + .26 * arc(drift)))
-                k.scale(coin, hit * (.16 + .84 * Math.abs(Math.cos(pi * 2 * u))), hit)
-                k.scale(mark, hit * (.36 + .64 * arc(drift) + .53 * arc(at(t, 3.04 + i * .13, .54))))
-            })
-        }
-        s.on(2.16, () => { k.pose(actor, 'Boost'); k.sound('rush') })
-        s.on(3.25, () => {
-            k.sound('impact')
-            k.fx(375, 907, 'star', 13)
+        const k = this.k, c = this.craft
+        const roofs = k.group(p, 'Rooftops'), blocks = [0, 1, 2].map(i => k.img(roofs, 'roof', 0, 0, 980, 372))
+        const land = [.95, 1.95], air = (t: number) => land.reduce((h, at) => {
+            const u = (t - at + .6) / .6
+            return u > 0 && u < 1 ? 4 * u * (1 - u) : h
+        }, 0)
+        s.frame(t => {
+            roofs.active = t < SHOT + .05
+            blocks.forEach((n, i) => k.pos(n, 330 + i * 1120 - 1060 * t, 1000 + [0, -70, 30][i]))
         })
-        s.frame(t => k.pos(actor, 276 + 99 * glide(at(t, 2.18, .89)), 510 + 138 * (1 - out(t / .65))))
-    }
-
-    private trio(s: CueSheet, p: Node, powers: readonly number[]) {
-        const k = this.k
-        const trio = powers.length === 3
-        const order = trio ? [0,2,1] : [powers[0]]
-        const focus = this.light(p, 375, 817, 604, 510, '#ffdd5f', 253)
-        const actors = order.map((i, j) => {
-            const side = trio ? i - 1 : 0
-            const actor = this.hero(s, p, i, 375 + side * 205, side ? 551 : 444, trio ? (side ? 303 : 366) : 496,
-                .12 + j * .25, 'Invite')
-            s.on(1.19 + j * .24, () => {
-                k.pose(actor, ['Cast','Draw','Boost'][i])
-                k.sound('bubble')
-            })
-            return actor
-        })
-        for (let i = 0; i < 3; i++) {
-            const medal = k.img(p, 'medal' + i, 156 + i * 219, 856, 178, 178)
-            const active = powers.includes(i)
-            if (active) this.flight(s, p, 'star', 48, 156 + i * 219, 856, 375, 815,
-                91, 1.35 + i * .116, .78, colors[i])
-            s.frame(t => {
-                const arrival = out(at(t, .09 + i * .21, .55))
-                const u = glide(at(t, 1.35 + i * .116, .78))
-                k.scale(medal, arrival * (1 - u))
-                k.alpha(medal, active ? 255 : 74)
-                k.pos(medal, 375 + (i - 1) * 219 * (1 - u), 856 - 41 * u - 91 * arc(u))
-                medal.angle = (1 - arrival) * 63 * (i - 1)
-            })
-        }
-        const seal = k.group(p, 'PowerSeal', 375, 878)
-        for (const i of order) {
-            const side = trio ? i - 1 : 0
-            const node = k.group(seal, 'UnlockedPower')
-            const d = trio ? (side ? 199 : 230) : 297
-            this.landing(s, node, 0, 0, d, colors[i], 2.72 + side * .2)
-            k.img(node, 'ring', 0, 0, d*1.21, d*1.21)
-            k.img(node, 'medal'+i, 0, 0, d, d)
-            const glint = k.img(node, 'star', 0, 0, 88, 88)
-            s.frame(t => {
-                const open = out(at(t, 2.18, 1.08))
-                k.pos(node, side * 208 * open, side ? -38 * open : 0)
-                const sweep = at(t, 2.54 + side*.22, .93)
-                const angle = pi * (.86 - sweep * .76)
-                k.pos(glint, d * .49 * Math.cos(angle), -d * .49 * Math.sin(angle))
-                k.scale(glint, arc(sweep))
-            })
-        }
-        s.on(2.18, () => {
-            actors.forEach(n => k.pose(n, 'Triumph'))
-            k.sound('impact')
-            k.fx(375, 858, 'star', 12)
-            k.burst('Bloom', 375, 853, 1440)
+        this.runner(s, p, 'pose-ton-run', 470, 1045, t => ({ on: t < SHOT, x: -180 + 500 * out(t / .7) + 640 * smooth((t - 2.15) / .45),
+            up: 210 * air(t) + 28 + 72 * smooth((t - .5) / .35) - 100 * smooth((t - 1.5) / .35), tilt: -12 * air(t), dry: air(t) > .05 }))
+        land.forEach(at => { s.on(at - .6, () => k.sound('rush')); s.on(at, () => k.sound('medal')) })
+        const shot = k.group(p, 'TankShot')
+        s.frame(t => { shot.active = t >= SHOT })
+        k.img(shot, 'roof', 375, 985, 1080, 410)
+        const tank = k.group(shot, 'GoldenTank', 575, 985)
+        const glow = k.radiance(tank, 0, -170, 460, 460, '#ffbe3a')
+        const body = k.still(tank, 'tank', 0, -170, 350)
+        const hits = [3.2, 3.7, 4.2, 4.6]
+        hits.forEach((at, i) => {
+            const y = 760 + [40, -50, 70, 0][i]
+            s.frame(c.ring(shot, 520, y, 130, at + .22, .45, '#d6fbff'))
+            this.spray(s, shot, 'drop', 12, 485, y, at + .1, { vx: 260, vy: 460, life: .8, size: 46, seed: i * 9 })
+            this.spray(s, shot, 'coin', 6 + 3 * i, 575, 700, at + .24, { vx: 260, vy: 620, life: 1, seed: i * 12, size: 44 })
+            s.on(at, () => k.sound('spray')); s.on(at + .22, () => { k.sound('stop' + (i + 1)); k.sound('coin', i / 3) })
         })
         s.frame(t => {
-            k.scale(focus, out(at(t, 1.65, .77)))
-            k.scale(seal, out(at(t, 2.15, .86)))
+            const last = hits.filter(at => t > at + .22).length, u = t - (hits[last - 1] ?? 99) - .22
+            k.scale(tank, back((t - SHOT - .1) / .35))
+            k.scale(body, 1 + .045 * last + (u > 0 ? .1 * Math.exp(-u * 9) : 0), 1 + .02 * last - (u > 0 ? .08 * Math.exp(-u * 9) : 0))
+            k.alpha(glow, 42 * last)
         })
+        s.frame(c.pose(shot, 'pose-ton-act', 195, 800, 420, SHOT, { hop: 5, beat: 2.4, tilt: 1.2, dx: -340, dy: 0 }).draw)
+        s.on(HIT - .05, () => k.sound('tank'))
+    }
+
+    // The tuk-tuk drives into the parade. The friends join hands on a float.
+    private trio(s: CueSheet, p: Node) {
+        const k = this.k, c = this.craft
+        const street = k.group(p, 'Market'), move = c.band(street, 'market', 950, 1180, 420)
+        s.frame(t => { street.active = t < SHOT + .5; k.pos(street, 0, 1000 * smooth((t - SHOT) / .5)); move(760 * t) })
+        s.frame(c.rain(p, 'flower', 12, 40, .3))
+        const cart = k.still(p, 'tuktuk', 0, 0, 690, 700)
+        const loose = k.calm ? [] : [0, 1, 2, 3, 4, 5, 6, 7].map(i => k.img(p, i % 2 ? 'drop' : 'coin', 0, 0, 44, 44))
+        s.frame(t => {
+            const x = -420 + 800 * out(t / .9) + 900 * smooth((t - 2) / .6)
+            cart.active = t < SHOT
+            const bump = Math.abs(Math.sin(t * 8))
+            k.pos(cart, x, 890 - 12 * bump)
+            cart.angle = 3 * Math.sin(t * 4) + 7 * Math.sin(Math.PI * clamp((t - 1.1) / .6))
+            loose.forEach((n, i) => {
+                const f = (t * 1.5 + i / 8) % 1
+                n.active = cart.active
+                k.pos(n, x - 240 - 330 * f, 850 - 500 * f * (1 - f) + 260 * f * f)
+                k.scale(n, (1 - f * .6) * (i % 2 ? 1 : .2 + .8 * Math.abs(Math.cos(t * 9 + i))), 1 - f * .6)
+            })
+        })
+        s.on(.15, () => k.sound('tuktuk')); s.on(1.4, () => k.sound('trumpet')); s.on(SHOT, () => k.sound('petals'))
+        const dais = k.group(p, 'ParadeFloat', 375, 975)
+        k.still(dais, 'float', 0, 0, 760, 420)
+        const friends = c.pose(p, 'trio-story', 375, 690, 720, SHOT + .25, { hop: 6, beat: 1.2, tilt: .8, dy: 260 })
+        s.frame(t => {
+            dais.active = t >= SHOT
+            k.pos(dais, 375, 975 + 420 * (1 - out((t - SHOT) / .5)) + 6 * Math.sin(t * 3))
+        })
+        s.frame(friends.draw)
+        const orbs = [0, 1, 2].map(q => { const n = k.group(p, 'Power', 0, 0); k.radiance(n, 0, 0, 190, 190, hue[q]); k.img(n, 'medal' + q, 0, 0, 96, 96); return n })
+        s.frame(t => orbs.forEach((n, q) => {
+            // Each medal rises from the water and joins the hands, below the faces.
+            const u = clamp((t - 3.3 - q * .22) / .4), go = smooth((t - 4.25 - q * .08) / .5)
+            n.active = u > 0 && go < 1
+            k.scale(n, back(u) * (1 - .7 * go))
+            k.pos(n, 375 + (q - 1) * 250 * (1 - go), (q === 1 ? 1065 : 1010) - 235 * go - 14 * Math.sin(t * 4 + q))
+        }))
+        ;[0, 1, 2].forEach(q => s.on(3.3 + q * .22, () => k.sound('medal')))
+        s.on(4.4, () => k.sound('rankup'))
     }
 }

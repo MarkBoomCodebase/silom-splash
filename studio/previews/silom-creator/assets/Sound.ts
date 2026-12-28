@@ -1,18 +1,22 @@
 import {AudioClip,AudioSource,Node,resources,sys,JsonAsset,assetManager} from 'cc'
 
-// The stereo cues are normalized in remix-coins.py. Keep the mechanical
+// master-cues.py levels the stereo cues and tunes them to the music. Keep the mechanical
 // ticks quiet and centered, leaving room for the last latch and payout.
 const level:Record<string,number>={
     bubble:.35,bowl:.52,spray:.41,rush:.39,wheel:.37,spin:.48,
     stop:.212,stop1:.4,stop2:.406,stop3:.415,stop4:.424,stop5:.46,
-    coin:.45,confirm:.5,impact:.5,enter:.52,cash:.53,cheer:.56
+    coin:.46,lift:.36,medal:.34,pour:.5,win:.56,rankup:.54,bonus:.58,jackpot:.62,confirm:.5,impact:.5,enter:.52,cash:.53,cheer:.5,
+    wave:.46,petals:.4,tuktuk:.4,trumpet:.4,lantern:.36,tank:.58
 }
 const duck:Record<string,number>={
     spin:.22,spray:.23,rush:.23,wheel:.46,confirm:.32,
-    enter:.54,impact:.39,cash:.54,cheer:.76
+    enter:.54,impact:.39,cash:.54,cheer:.76,
+    pour:.8,win:1,rankup:.6,bonus:1.6,jackpot:3,tank:.8
 }
 const cooldown:Record<string,number>={
-    bubble:.078,coin:.078,stop:.068,bowl:.1,wheel:.36,impact:.24,cheer:.45,cash:.31
+    bubble:.078,coin:.078,stop:.068,bowl:.1,wheel:.36,impact:.24,cheer:.45,cash:.31,
+    lift:.09,medal:.09,pour:.5,win:.6,rankup:.3,bonus:1,jackpot:1.5,
+    wave:.5,petals:.5,trumpet:.6,lantern:.12
 }
 export class Sound {
     private tracks:Record<string,AudioClip>={}
@@ -24,6 +28,7 @@ export class Sound {
     private opened=false
     private sidechain=0
     private density=0
+    private rung=0
     music=this.pref('music')
     sfx=this.pref('sfx')
     private pref(kind:string){try{return sys.localStorage.getItem('silom.audio.'+kind)!=='off'}catch{return true}}
@@ -63,15 +68,26 @@ export class Sound {
         const player=this.channels[this.active]
         player.stop();player.clip=clip;player.volume=0;player.loop=true;player.play()
     }
-    play(key:string){
-        if(!this.sfx||!this.tracks[key]||this.time-(this.last[key]??-10)<(cooldown[key]??.048))return
+    // The kalimba notes climb a scale. A counter passes its progress from 0 to 1. Loose
+    // coins climb by themselves and start again after a short pause.
+    private coin(progress?:number){
+        const n=this.rung=this.time-(this.last.coin??-10)<.7?this.rung+1:0
+        const at=progress===undefined?(n<8?n:5+n%3):Math.min(7,Math.floor(progress*5.99)+[0,1,2][n%3])
+        return 'coin'+(at+1)
+    }
+    play(key:string,progress?:number){
+        if(!this.sfx||this.time-(this.last[key]??-10)<(cooldown[key]??.048))return
+        const name=key==='coin'?this.coin(progress):key
+        // The Hold & Spin music sits a semitone higher than the others.
+        const clip=/^(hold|story[23])$/.test(this.track)&&this.tracks[name+'h']||this.tracks[name]
+        if(!clip)return
         this.last[key]=this.time
         // Several boards can land at once. Soften simultaneous hits without
         // consuming game RNG or changing the timing of any visible drop.
         const latch=key.startsWith('stop')&&key!=='stop'
         const volume=(level[key]??.4)/Math.sqrt(1+this.density*(latch?.41:.79))
         this.density+=(key==='bubble'||key==='stop')?.4:1
-        this.channels[2].playOneShot(this.tracks[key],volume)
+        this.channels[2].playOneShot(clip,volume)
         this.sidechain=Math.max(this.sidechain,duck[key]??0)
     }
     step(dt:number){

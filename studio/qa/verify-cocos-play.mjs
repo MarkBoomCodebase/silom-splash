@@ -14,7 +14,7 @@ for(let i=1;i<=10;i++){
    assert.deepEqual(a.skips,[])
    assert.equal(a.sounds.filter(e=>e[2]==='spin'&&e[1]==='BaseGame').length,100)
  }
- assert.equal(a.version,'3.8.8');assert.equal(a.clips,22);assert.equal(a.id,i)
+ assert.equal(a.version,'3.8.8');assert.equal(a.clips,60);assert.equal(a.id,i)
  assert.deepEqual(a.errors,[]);assert.equal(a.rows.length,100)
  const starts=a.events.filter(e=>e[1]==='Spin')
  assert.equal(starts.length,100);assert.equal(a.events.at(-1)[1],'Panelsummary')

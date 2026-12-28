@@ -8,7 +8,6 @@ import {createTally,planBonus,spinWays,exampleSpin,creditSum,STAKE} from './Rule
 const baseGrid=()=>[['duck','A','glasses'],['K','flower',2],['ball','J','duck'],['flower','glasses','Q'],['Q','ball','A']]
 const session=()=>({rounds:0,hits:0,spent:0,won:0,features:[0,0,0],awards:[0,0,0]})
 const modes=['PICK BONUS','FREE GAMES','HOLD & SPIN','GOLD RUSH']
-const music=['pick','free','hold']
 const tier=(v:number)=>v>=360?3:v>=180?2:v>=90?1:0
 export class Game {
     readonly tally=createTally()
@@ -27,9 +26,8 @@ export class Game {
     private story:Story
     private watching=false
     private restarting=false
-    private afterCurtain?:()=>void
     constructor(readonly k:Kit){
-        this.show=new Shows(k);this.bonuses=new Bonuses(k);this.panels=new Panels(k,this);this.story=new Story(k)
+        this.show=new Shows(k);this.bonuses=new Bonuses(k);this.panels=new Panels(k,this);this.story=new Story(k,(...a)=>this.show.prompt(...a))
     }
     boot(){
         const ref=typeof location==='undefined'?'':location.hash
@@ -53,10 +51,6 @@ export class Game {
         const overlay=k.group(k.overlay,'Crossing')
         this.show.transition(overlay,index,next,()=>{
             k.remove(overlay);k.locked=false
-            // A second earned feature may already be queued behind an award.
-            const resume=this.afterCurtain
-            this.afterCurtain=undefined
-            if(resume)resume()
         })
     }
     title(){
@@ -136,18 +130,15 @@ export class Game {
     practice(index:number){this.trigger(planBonus(index),true)}
     private trigger(plan:any,practice:boolean){
         const i=plan.index,k=this.k
-        const start=()=>{
-            k.audio.loop(music[i])
-            this.change(i,()=>{
-                k.scene('Story'+i)
-                this.story.open(i,()=>this.change(i,()=>{
-                    k.scene('Intro'+i)
-                    this.show.intro(i,practice,()=>this.change(i,()=>this.play(plan,practice)))
-                }))
-            })
+        const open=()=>{
+            k.scene('Story'+i)
+            this.story.open(i,practice,()=>this.change(i,()=>this.play(plan,practice)))
         }
+        const start=()=>{k.audio.loop('story'+i);this.change(i,open)}
         if(k.root.name==='BaseGame')this.reels.summon(i,start)
-        else if(k.locked)this.afterCurtain=start
+        // An award's curtain is already closed here. Raise it on the story
+        // itself so the old award never shows again between two curtains.
+        else if(k.locked){k.audio.loop('story'+i);open()}
         else start()
     }
     private play(plan:any,practice:boolean){
@@ -168,10 +159,10 @@ export class Game {
             const sale=this.tally.purchase(option)
             if(!sale)return
             k.sound('confirm')
-            k.audio.loop(music[sale.powers.length===1?sale.powers[0]:2])
+            k.audio.loop('story'+(sale.powers.length===1?sale.powers[0]:3))
             this.change(3,()=>{
                 k.scene('Story3')
-                this.story.open(3,()=>this.change(3,()=>{
+                this.story.open(3,false,()=>this.change(3,()=>{
                     k.scene('Purchased')
                     this.bonuses.purchased(sale,()=>this.award(sale.total,modes[3],()=>{
                         if(this.tally.collectPurchase(sale))this.home()
