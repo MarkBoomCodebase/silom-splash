@@ -1,0 +1,32 @@
+[
+  {
+    "version": "Offline",
+    "spinMs": 2192,
+    "loops": [
+      28.125,
+      30,
+      28.125,
+      30,
+      28.125,
+      30,
+      28.125
+    ],
+    "effects": 36,
+    "errors": []
+  },
+  {
+    "version": "Cocos web-mobile",
+    "spinMs": 2572,
+    "loops": [
+      28.125,
+      30,
+      28.125,
+      30,
+      28.125,
+      30,
+      28.125
+    ],
+    "effects": 32,
+    "errors": []
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "seed": 21,
+  "spins": 1000,
+  "paid": 315,
+  "bonus": [
+    2,
+    13,
+    9
+  ],
+  "multiple": 1,
+  "balance": 12659.95,
+  "method": "Chrome, controlled animation clock and seeded draws, Turbo, alternating Skip, Skip & Credit in bonuses"
+}

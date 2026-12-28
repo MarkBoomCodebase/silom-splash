@@ -1,0 +1,50 @@
+{
+  "rounds": 12000000,
+  "seed": 87279531,
+  "stake": 9,
+  "gross": 156324531.15,
+  "hits": 3545708,
+  "hitPercent": 29.5476,
+  "baseHits": 3351484,
+  "basePerK": 5482.4226,
+  "returnPercent": 144.7449,
+  "overlap": 1845,
+  "features": [
+    {
+      "name": "Pick",
+      "opens": 84578,
+      "perK": 7.0482,
+      "mean": 57.1888,
+      "grossPerK": 403.0763
+    },
+    {
+      "name": "Free",
+      "opens": 107823,
+      "perK": 8.9853,
+      "mean": 643.5294,
+      "grossPerK": 5782.2725
+    },
+    {
+      "name": "Hold",
+      "opens": 84012,
+      "perK": 7.001,
+      "mean": 194.1541,
+      "grossPerK": 1359.2729
+    }
+  ],
+  "freeSpinsMean": 9.958,
+  "holdEntry": 3.2886,
+  "holdEnd": 12.2475,
+  "full": 1215,
+  "batches": 12000,
+  "hitsPerThousandPercentiles": [
+    272,
+    295,
+    319
+  ],
+  "percentPerThousandPercentiles": [
+    96.615,
+    141.965,
+    201.565
+  ]
+}

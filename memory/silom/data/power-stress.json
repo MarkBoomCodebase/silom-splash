@@ -1,0 +1,73 @@
+{
+  "mode": "Chrome, accelerated animation clock, seeded RNG, reduced motion",
+  "completed": 48,
+  "skipped": 16,
+  "manual": 24,
+  "auto": 24,
+  "respins": 753,
+  "individualBoardsChecked": 1240,
+  "boardCounts": [
+    20,
+    13,
+    15
+  ],
+  "powers": {
+    "0": 8,
+    "1": 24,
+    "2": 8,
+    "012": 8
+  },
+  "grand": 0,
+  "errors": [],
+  "medalsBefore": [
+    "PICK BONUS, 1 medals. Try bonus",
+    "FREE GAMES, 1 medals. Try bonus",
+    "HOLD & SPIN, 3 medals. Try bonus"
+  ],
+  "endingCredit": 100072,
+  "medalsAfter": [
+    "PICK BONUS, 1 medals. Try bonus",
+    "FREE GAMES, 1 medals. Try bonus",
+    "HOLD & SPIN, 3 medals. Try bonus"
+  ],
+  "lowCredit": [
+    {
+      "status": [
+        [
+          false,
+          "SELECT"
+        ],
+        [
+          true,
+          "LOW CREDIT"
+        ]
+      ],
+      "credit": 748,
+      "round": 14,
+      "gold": [
+        "PICK BONUS, 1 medals. Try bonus",
+        "FREE GAMES, 1 medals. Try bonus",
+        "HOLD & SPIN, 3 medals. Try bonus"
+      ]
+    },
+    {
+      "status": [
+        [
+          true,
+          "LOW CREDIT"
+        ],
+        [
+          true,
+          "LOW CREDIT"
+        ]
+      ],
+      "credit": 37,
+      "round": 15,
+      "gold": [
+        "PICK BONUS, 1 medals. Try bonus",
+        "FREE GAMES, 1 medals. Try bonus",
+        "HOLD & SPIN, 3 medals. Try bonus"
+      ]
+    }
+  ]
+}

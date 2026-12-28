@@ -2,6 +2,14 @@
 
 Work from the repository root. The shipped game is the Cocos Creator 3.8.8 project in `studio/previews/silom-creator/`. Its entry point is `assets/Silom.scene` → `SilomSplash.ts` → `Game.boot()`. The adjacent `silom/` folder supplies rules, art inputs and rig sources. Its HTML and CSS belong to an earlier renderer.
 
+## Shared project memory
+
+@memory/silom/GAME-MEMORY.md
+
+Use the [evidence index](memory/silom/README.md) for historical playtests and reference studies. Read [history](memory/silom/history.md) when tracing a past decision. Treat these records as observations tied to their build. The current owner request and the live source take precedence over the older studio kit.
+
+Use [art](.claude/skills/chinese-slot-art/SKILL.md) for visual decisions, [gameplay](.claude/skills/hold-and-spin-slot/SKILL.md) for rules and credit flow, and [motion](.claude/skills/silom-motion/SKILL.md) for poses, FX or sound. The owner can request `/silom-splash` for an orientation or `/grill-me` for a decision interview. Research, implementation and independent review have [separate role guides](.claude/agents/). Work through those roles directly if subagents are unavailable.
+
 ## Start a change
 
 1. Check `git status --short` and run `npm test` with Node.js 22 or newer. The tests work without an editor, installed npm packages or network access.

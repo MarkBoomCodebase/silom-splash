@@ -1,4 +1,4 @@
-# Keep local project notes, agent data and reference studies outside this game repository.
+# Only reviewed project context goes into the public repository.
 /*
 !/.gitignore
 !/.gitattributes
@@ -9,6 +9,32 @@
 !/docs/
 /docs/*
 !/docs/*.md
+!/memory/
+/memory/*
+!/memory/silom/
+/memory/silom/*
+!/memory/silom/GAME-MEMORY.md
+!/memory/silom/README.md
+!/memory/silom/history.md
+!/memory/silom/studies/
+/memory/silom/studies/*
+!/memory/silom/studies/*.md
+!/memory/silom/data/
+/memory/silom/data/*
+!/memory/silom/data/*.csv
+!/memory/silom/data/*.json
+!/.claude/
+/.claude/*
+!/.claude/agents/
+/.claude/agents/*
+!/.claude/agents/slot-*.md
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/silom-splash/
+!/.claude/skills/chinese-slot-art/
+!/.claude/skills/hold-and-spin-slot/
+!/.claude/skills/grill-me/
+!/.claude/skills/silom-motion/
 !/studio/
 /studio/*
 !/studio/previews/

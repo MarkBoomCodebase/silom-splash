@@ -1,0 +1,54 @@
+{
+  "mode": "Demo purchases only",
+  "stake": 9,
+  "purchasesPerOption": 3000000,
+  "seed": 28122026,
+  "options": [
+    {
+      "option": 0,
+      "cost": 720,
+      "spent": 2160000000,
+      "paid": 3005726976,
+      "meanPayout": 1001.909,
+      "returnPercent": 139.154,
+      "aboveCostPercent": 39.2725,
+      "highest": 31203,
+      "fullBoards": 1020,
+      "meanRespins": 14.424,
+      "byBoards": [
+        2200107,
+        499375,
+        300518
+      ],
+      "byPower": {
+        "0": 1000033,
+        "1": 999389,
+        "2": 1000578,
+        "012": 0
+      }
+    },
+    {
+      "option": 1,
+      "cost": 1800,
+      "spent": 5400000000,
+      "paid": 36139340511,
+      "meanPayout": 12046.4468,
+      "returnPercent": 669.247,
+      "aboveCostPercent": 99.6606,
+      "highest": 78475.5,
+      "fullBoards": 5826,
+      "meanRespins": 21.4597,
+      "byBoards": [
+        0,
+        0,
+        3000000
+      ],
+      "byPower": {
+        "0": 0,
+        "1": 0,
+        "2": 0,
+        "012": 3000000
+      }
+    }
+  ]
+}

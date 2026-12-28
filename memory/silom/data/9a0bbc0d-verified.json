@@ -1,0 +1,133 @@
+{
+  "rounds": 1000,
+  "wins": 298,
+  "atLeastStake": 119,
+  "stake": 9000,
+  "payout": 11044.8,
+  "base": 4451.85,
+  "bonus": 6592.95,
+  "maxWin": 637.2,
+  "awards": 51,
+  "features": [
+    5,
+    11,
+    9
+  ],
+  "featuresPaid": [
+    225,
+    4760.55,
+    1607.4
+  ],
+  "batches": [
+    {
+      "id": 1,
+      "total": 1325.25,
+      "hit": 30,
+      "counts": [
+        0,
+        2,
+        1
+      ],
+      "seconds": 259.743
+    },
+    {
+      "id": 2,
+      "total": 657.9,
+      "hit": 29,
+      "counts": [
+        2,
+        0,
+        1
+      ],
+      "seconds": 216.969
+    },
+    {
+      "id": 3,
+      "total": 1398.15,
+      "hit": 38,
+      "counts": [
+        0,
+        0,
+        1
+      ],
+      "seconds": 197.482
+    },
+    {
+      "id": 4,
+      "total": 1608.75,
+      "hit": 29,
+      "counts": [
+        0,
+        2,
+        1
+      ],
+      "seconds": 264.521
+    },
+    {
+      "id": 5,
+      "total": 1051.65,
+      "hit": 29,
+      "counts": [
+        1,
+        0,
+        2
+      ],
+      "seconds": 214.41
+    },
+    {
+      "id": 6,
+      "total": 778.95,
+      "hit": 22,
+      "counts": [
+        0,
+        1,
+        1
+      ],
+      "seconds": 194.849
+    },
+    {
+      "id": 7,
+      "total": 1504.35,
+      "hit": 34,
+      "counts": [
+        1,
+        2,
+        1
+      ],
+      "seconds": 268.458
+    },
+    {
+      "id": 8,
+      "total": 1315.8,
+      "hit": 30,
+      "counts": [
+        0,
+        2,
+        0
+      ],
+      "seconds": 221.06
+    },
+    {
+      "id": 9,
+      "total": 1065.15,
+      "hit": 31,
+      "counts": [
+        1,
+        2,
+        0
+      ],
+      "seconds": 231.201
+    },
+    {
+      "id": 10,
+      "total": 338.85,
+      "hit": 26,
+      "counts": [
+        0,
+        0,
+        1
+      ],
+      "seconds": 172.277
+    }
+  ]
+}
