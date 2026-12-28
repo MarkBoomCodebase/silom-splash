@@ -1,0 +1,80 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: light-vs:vert
+      frag: light-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one
+          blendSrcAlpha: one
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState: { cullMode: none }
+}%
+
+CCProgram light-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in vec3 a_position;
+  in vec4 a_color;
+  in vec2 a_texCoord;
+  out vec4 v_color;
+  out vec2 v_point;
+  vec4 vert () {
+    v_point = a_texCoord*2.0 - 1.0;
+    v_color = a_color;
+    return cc_matViewProj * vec4(a_position,1.);
+  }
+}%
+
+CCProgram light-fs %{
+  precision highp float;
+  in vec4 v_color;
+  in vec2 v_point;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+  vec4 frag () {
+    float r2 = dot(v_point, v_point);
+    float r = sqrt(r2);
+    float falloff = 1.0 - smoothstep(.58, 1.0, r);
+    vec3 hue = v_color.rgb;
+    float luminance;
+    #if LIGHT_PLUME
+      // A fan of vertical light and two curling water threads. The material
+      // travels with the real reel symbol so the tail stays inside the mask.
+      float x = v_point.x;
+      float y = (v_point.y+1.)*.5;
+      float w = .26+.57*y;
+      float t = x/w;
+      float shaft = exp(-3.2*t*t);
+      float strand = sin(y*14.+.44)*.63;
+      float curl = exp(-48.*abs(t-strand)) + exp(-60.*abs(t+strand));
+      float line = .64+.36*pow(.5+.5*cos(38.*x+.56*sin(18.*y)),4.);
+      float ray = exp(-14.*abs(t)) + .36*exp(-25.*abs(t-.37));
+      luminance = (.84*line*shaft+.62*ray+.51*curl)*smoothstep(.01,.61,y);
+      falloff = 1.-smoothstep(.88,1.,y);
+      hue = mix(hue,vec3(1.),min(.89,.61*ray+.48*curl));
+    #elif LIGHT_RING
+      float edge = abs(r - .747);
+      float specular = 1.0 - smoothstep(.002, .025, edge);
+      luminance = .69*specular + .48*exp(-edge*14.0);
+      hue = mix(hue, vec3(1.), specular*.47);
+    #elif LIGHT_STAR
+      vec2 uv = abs(v_point);
+      float tip = exp(-24.*min(uv.x,uv.y))*(1.0-r);
+      float core = exp(-r2*36.);
+      luminance = max(0.,tip)*1.26 + core + .32*exp(-r2*5.);
+      hue = mix(hue, vec3(1.), core);
+    #elif LIGHT_RAYS
+      float a = atan(v_point.y,v_point.x+.00001);
+      float rays = .5 + .5*cos(13.*a+1.15*sin(7.*a));
+      luminance = (.16 + .84*rays*rays)*(1.-smoothstep(.06,.97,r));
+    #else
+      luminance = .78*exp(-4.85*r2)+.22*exp(-20.*r2);
+      hue = mix(hue,vec3(1.),.22*exp(-18.*r2));
+    #endif
+    return vec4(hue, v_color.a*falloff*min(luminance,1.0));
+  }
+}%

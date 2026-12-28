@@ -1,0 +1,16 @@
+{
+  "name": "silom-dragonbones-preview",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build-art.mjs && node pack.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/kanit": "6.0.1",
+    "@fontsource/lilita-one": "6.0.0",
+    "@napi-rs/canvas": "1.2.1"
+  },
+  "dependencies": {
+    "@cocos/dragonbones-js": "1.0.1"
+  }
+}

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<link rel="icon" href="data:,">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Silom Splash · Songkran Festival</title>
+<style>
+@font-face{font-family:'Lilita One';src:url(data:font/woff2;base64,%%FONT%%) format("woff2");font-weight:100 900;font-display:swap}
+%%CSS%%
+</style>
+</head>
+<body>
+<svg class="library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<defs>
+%%SYMBOLS%%
+<image id="cast" href="data:image/png;base64,%%CAST%%" width="1983" height="793"/>
+<clipPath id="leftTrim"><path d="M0 0H636V793H0Z"/></clipPath>
+<clipPath id="midTrim"><path d="M638 0H1349V475L1299 554V793H638Z"/></clipPath>
+<clipPath id="rightTrim"><path d="M1350 0H1983V793H1303V551L1350 482Z"/></clipPath>
+</defs>
+</svg>
+<main id="stage" aria-label="Silom Splash, a Songkran festival game">
+<img id="city" alt="" src="data:image/png;base64,%%CITY%%">
+<div id="base">
+  <header id="jackpots" aria-label="Festival prizes">
+    <div class="pot grand"><span>GRAND</span><b></b></div>
+    <div class="pot major"><span>MAJOR</span><b></b></div>
+    <div class="pot minor"><span>MINOR</span><b></b></div>
+    <div class="pot mini"><span>MINI</span><b></b></div>
+    <h1 aria-label="Silom Splash">SILOM <span>SPLASH</span></h1>
+  </header>
+  <section id="trio" aria-label="Try a bonus"></section>
+  <div id="board">
+    <svg class="frame" viewBox="0 0 710 402" aria-hidden="true" xmlns:xlink="http://www.w3.org/1999/xlink">%%FRAME%%</svg>
+    <div id="strips" aria-label="Five reels"></div>
+    <div id="bigText" hidden></div>
+  </div>
+  <button type="button" id="buyBonus" disabled aria-label="Buy bonus with demo credits"><span>BUY</span> BONUS</button>
+  <div id="signal" role="status">243 WAYS · 9 CREDITS PER SPIN</div>
+  <section id="meters" aria-label="Demo credits">
+    <div><span>CREDIT</span><strong id="score">10,000</strong></div>
+    <div><button id="chooseRounds" aria-label="Choose a number of demo rounds"><span>ROUND</span><strong id="round">0</strong><svg width="9" height="7" viewBox="0 0 10 7" fill="#87ecff"><path d="M0 0h10L5 7Z"/></svg></button></div>
+    <div><span>WIN</span><strong id="win">0</strong></div>
+  </section>
+  <div id="controls">
+    <button class="side" id="rules" aria-label="How to play"><svg viewBox="0 0 24 24"><path d="M12 10v7M12 6v.5"/><circle cx="12" cy="12" r="10"/></svg><span>HELP</span></button>
+    <button class="side" id="turbo" aria-label="Turbo" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M14 1 4 14h7l-1 9L20 9h-7Z" fill="currentColor"/></svg><span>TURBO</span></button>
+    <button id="spin" disabled aria-label="Spin"><svg viewBox="0 0 76 76"><path d="M11 38A27 27 0 0 1 58 20M65 38A27 27 0 0 1 18 56"/><path d="m58 10 3 13-13 1m-30 42-3-13 13-1"/></svg><b>SPIN</b></button>
+    <button class="side" id="auto" aria-label="Auto spins" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 0 1 16-5l1 2m-6-1 6 1V2M21 13a9 9 0 0 1-16 5l-1-2m6 1-6-1v6"/><path d="m10 9 5 3-5 3Z" fill="currentColor"/></svg><span>AUTO</span></button>
+    <button class="side" id="menu" aria-label="Game menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span>MENU</span></button>
+  </div>
+  <canvas id="effects" width="750" height="1334" aria-hidden="true"></canvas>
+</div>
+<div id="intro" hidden><div class="banner"><span></span><b></b><small>TAP TO START</small></div></div>
+<div id="bonus" hidden></div>
+<button id="watch" hidden aria-label="End the preview and play"><span>▶ PLAY</span></button>
+%%PANELS%%
+<div id="splash" role="status"><span><svg viewBox="0 0 120 120" aria-hidden="true">
+  <circle cx="60" cy="60" r="52" stroke="#fff6a7" stroke-opacity=".17" stroke-width="4" fill="none"/>
+  <path d="M60 21Q28 57 32 75C39 106 83 102 88 75Q91 58 60 21" fill="#ffc225" stroke="#fff8ad" stroke-width="3"/>
+  <path d="M51 49Q31 73 53 84" fill="none" stroke="white" stroke-linecap="round" stroke-width="6"/>
+  <circle class="loading-ring" cx="60" cy="60" r="52" stroke="#ffde7a" stroke-dasharray="95 21 7 204" stroke-linecap="round" stroke-width="5" fill="none"/>
+</svg>Loading Silom…</span></div>
+</main>
+<script type="module">
+%%SCRIPT%%
+</script>
+<!--
+%%NOTICES%%
+-->
+</body>
+</html>

@@ -1,0 +1,12 @@
+{
+  "name": "SilomSplash",
+  "uuid": "008fc634-fed2-46a4-ba69-d6d03c18626e",
+  "private": true,
+  "creator": {
+    "version": "3.8.8"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "assemble": "node assemble.mjs"
+  }
+}

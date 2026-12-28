@@ -1,0 +1,51 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: flight-vs:vert
+      frag: flight-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState: { cullMode: none }
+}%
+
+CCProgram flight-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in vec3 a_position;
+  in vec4 a_color;
+  in vec2 a_texCoord;
+  out vec4 v_flight;
+  vec4 vert () {
+    v_flight = vec4(a_texCoord, 1.0-a_color.r, a_color.a);
+    return cc_matViewProj * vec4(a_position, 1.0);
+  }
+}%
+
+CCProgram flight-fs %{
+  precision highp float;
+  in vec4 v_flight;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+
+  // Only independent, unatlased reel artwork enters this material.
+  // Weight premultiplied samples so transparent edges never smudge black.
+  vec4 exposure (float offset) {
+    vec2 uv = v_flight.xy + vec2(0., offset * v_flight.z);
+    vec4 texel = texture(cc_spriteTexture, uv);
+    texel.a *= step(0.0, uv.y)*step(uv.y, 1.0);
+    return vec4(texel.rgb*texel.a,texel.a);
+  }
+  vec4 frag () {
+    vec4 c = 3.0*exposure(0.);
+    c += 2.5*(exposure(.042) + exposure(-.042));
+    c += 2.0*(exposure(.084) + exposure(-.084));
+    c += 1.5*(exposure(.126) + exposure(-.126));
+    c += exposure(.168) + exposure(-.168);
+    return vec4(c.rgb/max(.001,c.a), v_flight.w*c.a/17.);
+  }
+}%

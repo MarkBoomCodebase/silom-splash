@@ -1,0 +1,38 @@
+{
+  "includeModules": [
+    "2d",
+    "affine-transform",
+    "animation",
+    "audio",
+    "base",
+    "dragon-bones",
+    "gfx-webgl",
+    "gfx-webgl2",
+    "graphics",
+    "intersection-2d",
+    "legacy-pipeline",
+    "mask",
+    "particle-2d",
+    "rich-text",
+    "tiled-map",
+    "tween",
+    "ui",
+    "video",
+    "webview"
+  ],
+  "debug": false,
+  "sourceMaps": false,
+  "name": "SilomSplash",
+  "customPipeline": false,
+  "startScene": "9e688b83-90a7-4492-887a-50cc7438615a",
+  "platform": "web-mobile",
+  "scenes": [
+    {
+      "url": "db://assets/Silom.scene",
+      "uuid": "9e688b83-90a7-4492-887a-50cc7438615a"
+    }
+  ],
+  "buildPath": "project://build",
+  "mainBundleCompressionType": "merge_dep",
+  "outputName": "web-mobile"
+}

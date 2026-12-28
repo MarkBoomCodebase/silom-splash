@@ -1,0 +1,62 @@
+[
+  {
+    "__type__": "cc.SceneAsset",
+    "_name": "Silom",
+    "_objFlags": 0,
+    "_native": "",
+    "scene": {
+      "__id__": 1
+    }
+  },
+  {
+    "__type__": "cc.Scene",
+    "_name": "Silom",
+    "_objFlags": 0,
+    "_parent": null,
+    "_children": [
+      {
+        "__id__": 2
+      }
+    ],
+    "_active": true,
+    "_components": [],
+    "_prefab": {
+      "__id__": 4
+    },
+    "autoReleaseAssets": false,
+    "_id": "9e688b83-90a7-4492-887a-50cc7438615a"
+  },
+  {
+    "__type__": "cc.Node",
+    "_name": "SilomSplash",
+    "_objFlags": 0,
+    "_active": true,
+    "_components": [
+      {
+        "__id__": 3
+      }
+    ],
+    "_prefab": null,
+    "_parent": {
+      "__id__": 1
+    },
+    "_children": [],
+    "_id": "8283166c-d189-46bf-9956-003486d170d5",
+    "_layer": 33554432
+  },
+  {
+    "__type__": "edde8f4F9hKBpZ7cBoU9DtB",
+    "_name": "",
+    "_objFlags": 0,
+    "node": {
+      "__id__": 2
+    },
+    "_enabled": true,
+    "__prefab": null,
+    "_id": "d9405a07-e399-42a3-a351-340ee58dd3af"
+  },
+  {
+    "__type__": "cc.PrefabInfo",
+    "fileId": "9e688b83-90a7-4492-887a-50cc7438615a"
+  }
+]
