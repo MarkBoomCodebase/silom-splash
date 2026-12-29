@@ -47,21 +47,28 @@ export class Stagecraft {
         const node = k.still(parent, key, x, y, width, o.tall || 1200, o.sway !== false)
         let until = o.until ?? Infinity
         const beat = o.beat ?? 1.25
+        let before = -1
+        // Jointed characters jump and lean by themselves; the picture stays level.
+        const alive = k.players(node).length > 0, lean = alive ? .3 : 1
         const draw = (t: number) => {
             const u = t - start
             node.active = u >= 0 && t < until + .28
             if (!node.active) return
             if (k.calm) { k.pos(node, x, y); return }
+            // The body gives way at the entrance and a little on every landing.
+            if (before < .3 && u >= .3) k.jolt(node, .9)
+            else if (!alive && u > .5 && Math.floor((u - .4) * beat) !== Math.floor((before - .4) * beat)) k.jolt(node, .3)
+            before = u
             const e = back(u / .42), gone = smooth((t - until) / .28)
             const ready = clamp((u - .4) * 4)
             const swing = Math.sin((u - .4) * PI * beat)
-            const land = (1 - Math.abs(swing)) * ready * .045
+            const land = alive ? 0 : (1 - Math.abs(swing)) * ready * .045
             const stretch = u < .42 ? .22 * Math.sin(PI * clamp(u / .42)) : 0
             const size = (.35 + .65 * e) * (1 + .35 * gone)
             k.pos(node, x + (o.dx ?? 0) * (1 - out(u / .5)),
-                y + (o.dy ?? 120) * (1 - out(u / .42)) - (o.hop ?? 34) * Math.abs(swing) * ready)
+                y + (o.dy ?? 120) * (1 - out(u / .42)) - (alive ? 0 : o.hop ?? 34) * Math.abs(swing) * ready)
             k.scale(node, size * (1 - stretch * .5 + land), size * (1 + stretch - land))
-            node.angle = -((o.tilt ?? 3.2) * swing * ready + (o.turn ?? 0) * (1 - out(u / .5)))
+            node.angle = -((o.tilt ?? 3.2) * lean * swing * ready + (o.turn ?? 0) * (1 - out(u / .5)))
             k.alpha(node, 255 * clamp(u * 9) * (1 - gone))
         }
         draw(-1)
@@ -95,6 +102,109 @@ export class Stagecraft {
             })
         }
         return { draw, launch: (t: number) => { start = t } }
+    }
+
+    // Water that keeps leaving a moving point and falls behind it.
+    trail(parent: Node, from: () => { x: number, y: number }, on: (t: number) => boolean, vx: number, vy: number, count = 22, size = 40): Draw {
+        const k = this.k, life = .75
+        const bits = k.calm ? [] : Array.from({ length: count }, (_, i) => {
+            const s = size * (.55 + .7 * rnd(i * 3.3)), n = k.img(parent, 'drop', 0, 0, s, s)
+            n.active = false
+            return { n, born: -9, x: 0, y: 0, vx: 0, vy: 0 }
+        })
+        let next = 0, due = 0
+        return t => {
+            if (bits.length && on(t) && t >= due) {
+                const p = from(), b = bits[next = (next + 1) % count]
+                due = Math.max(due, t - .1) + life / count
+                b.born = t; b.x = p.x; b.y = p.y; b.vx = vx * (.7 + .6 * rnd(t * 9)); b.vy = vy * (.6 + .7 * rnd(t * 7 + 2))
+            }
+            for (const b of bits) {
+                const u = t - b.born
+                b.n.active = u >= 0 && u < life
+                if (!b.n.active) continue
+                const fall = b.vy + 1500 * u
+                k.pos(b.n, b.x + b.vx * u, b.y + b.vy * u + 750 * u * u)
+                k.scale(b.n, (1 - u / life * .6) * clamp(u * 14)); b.n.angle = Math.atan2(b.vx, fall) * 180 / PI
+            }
+        }
+    }
+
+    // A column of water shoots up from the ground, stands, then falls back.
+    geyser(parent: Node, x: number, foot: number, height: number, start: number, life = 1.3): Draw {
+        const k = this.k, n = k.img(parent, 'jet', x, foot, height / 3, height)
+        n.active = false
+        const drops = this.fountain(parent, 'drop', 10, x, foot - height * .86, { vx: 150, vy: 330, life: .85, size: 34, spread: .5, seed: x + height })
+        drops.launch(start + .18)
+        return t => {
+            drops.draw(t)
+            const u = (t - start) / life
+            n.active = !k.calm && u > 0 && u < 1
+            if (!n.active) return
+            const tall = Math.max(.02, (u < .28 ? back(u / .28) : 1 - .85 * smooth((u - .62) / .38)) * (1 + .025 * Math.sin(t * 31 + x)))
+            k.scale(n, .8 + .2 * tall + .04 * Math.sin(t * 23 + x), tall)
+            k.pos(n, x, foot - height * tall / 2)
+            k.alpha(n, 245 * clamp(u * 12) * clamp((1 - u) * 4))
+        }
+    }
+
+    // Something lands in water: a flat ring runs outward and drops leap up.
+    crown(parent: Node, x: number, y: number, size: number, start: number, kind = 'drop'): Draw {
+        const k = this.k, ring = k.radiance(parent, x, y, size * 2, size * 2, '#a9f4ff', 1)
+        ring.active = false
+        const drops = this.fountain(parent, kind, Math.round(8 + size / 22), x, y, { vx: 90 + size * 1.5, vy: 260 + size * 1.5, life: 1, size: 28 + size * .06, spread: .12, seed: x + y })
+        drops.launch(start)
+        return t => {
+            drops.draw(t)
+            const u = (t - start) / .6
+            ring.active = !k.calm && u > 0 && u < 1
+            if (ring.active) { k.scale(ring, out(u), .3 * out(u)); k.alpha(ring, 230 * (1 - u)) }
+        }
+    }
+
+    // Water lands on the glass near both edges and runs down. The middle, with
+    // its faces and figures, stays clear.
+    lens(parent: Node, start: number, top = 150, low = 900, count = 12): Draw {
+        const k = this.k, layer = k.group(parent, 'WetGlass')
+        const bits = k.calm ? [] : Array.from({ length: count }, (_, i) => {
+            const s = 26 + 46 * rnd(i * 3.7), side = 12 + 92 * rnd(i * 5.1)
+            const n = k.img(layer, 'drop', 0, 0, s, s)
+            n.active = false
+            return { n, x: i % 2 ? 750 - side : side, y: top + (low - top) * rnd(i * 2.3 + 4), lag: .3 * rnd(i * 8.1), run: 60 + 190 * rnd(i * 6.6) }
+        })
+        return t => bits.forEach(({ n, x, y, lag, run }, i) => {
+            const u = (t - start - lag) / 1.7
+            n.active = u > 0 && u < 1
+            if (!n.active) return
+            const slide = smooth((u - .25) / .75)
+            k.pos(n, x + 4 * Math.sin(slide * 9 + i), y + run * slide)
+            k.scale(n, back(u * 7) * (1 - .25 * slide), back(u * 7) * (1 + .5 * slide * (1 - slide) * 2))
+            k.alpha(n, 205 * clamp((1 - u) * 3))
+        })
+    }
+
+    // The river spirit, an elephant made of water, gallops past once.
+    gallop(parent: Node, y: number, width: number, start: number, span: number): Draw {
+        const k = this.k, node = k.still(parent, 'spirit', 0, y, width)
+        const wake = k.calm ? [] : Array.from({ length: 12 }, (_, i) => k.img(parent, 'drop', 0, 0, 24 + i % 4 * 8, 24 + i % 4 * 8))
+        node.active = false
+        wake.forEach(n => { n.active = false })
+        return t => {
+            const u = (t - start) / span, on = !k.calm && u > 0 && u < 1
+            node.active = on
+            const x = -width * .6 + (750 + width * 1.2) * u, leap = Math.abs(Math.sin(u * PI * 3))
+            if (on) {
+                k.pos(node, x, y - width * .13 * leap)
+                node.angle = 8 * Math.cos(u * PI * 6)
+            }
+            wake.forEach((n, i) => {
+                const f = (t * 2.3 + i / 12) % 1
+                n.active = on
+                if (!on) return
+                k.pos(n, x - width * (.3 + .55 * f), y + width * .22 - 190 * f * (1 - f) * (1 + i % 3 * .5))
+                k.scale(n, 1 - f); n.angle = 70 + 80 * f
+            })
+        }
     }
 
     rain(parent: Node, kind: string, count: number, size = 38, speed = .16): Draw {
@@ -179,7 +289,8 @@ export class Stagecraft {
     }
 
     // A travelling stream of water. Its head arrives first, then the tail follows.
-    jet(parent: Node, x0: number, y0: number, x1: number, y1: number, lift: number, start: number, span: number): Draw {
+    // `from` may follow a moving muzzle, bowl or trunk.
+    jet(parent: Node, from: () => { x: number, y: number }, x1: number, y1: number, lift: number, start: number, span: number, thick = 1): Draw {
         const k = this.k, n = k.group(parent, 'WaterJet'), g = n.addComponent(Graphics)
         g.lineCap = Graphics.LineCap.ROUND
         g.lineJoin = Graphics.LineJoin.ROUND
@@ -191,17 +302,18 @@ export class Stagecraft {
             const u = (t - start) / span
             n.active = !k.calm && u > 0 && u < 1.42
             if (!n.active) return
+            const { x: x0, y: y0 } = from()
             const head = clamp(u * 1.25), tail = clamp((u - .75) * 1.5)
             g.clear()
             for (const [width, ink] of inks) {
-                g.lineWidth = width
+                g.lineWidth = width * thick
                 g.strokeColor = ink
                 let open = false
                 for (let i = 0; i <= 26; i++) {
                     const v = i / 26
                     if (v < tail || v > head) continue
-                    const x = x0 + (x1 - x0) * v + 4 * Math.sin(v * 20 - t * 22)
-                    const y = y0 + (y1 - y0) * v - lift * arc(v) + 4 * Math.cos(v * 17 - t * 19)
+                    const x = x0 + (x1 - x0) * v + 4 * thick * Math.sin(v * 20 - t * 22)
+                    const y = y0 + (y1 - y0) * v - lift * arc(v) + 4 * thick * Math.cos(v * 17 - t * 19)
                     if (open) g.lineTo(x, -y)
                     else g.moveTo(x, -y)
                     open = true

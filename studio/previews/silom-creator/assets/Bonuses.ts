@@ -119,9 +119,9 @@ class Sequence {
     }
 }
 
-// Full-body paintings stand in for the waist-up rigs wherever nothing hides
-// the lower half. Each named motion picks a pose and a hop.
-const stance:Record<string,string>={Catch:'nice',Cheer:'nice',Boost:'big',Triumph:'big',Celebrate:'dance',Jackpot:'super'}
+// Full-body actors stand in for the waist-up rigs wherever nothing hides the
+// lower half. A cue plays the host's own power, a cheer or a longer party.
+const power=['pour','spray','fire'],waiting=['offer','idle','aim']
 type Host={play:(motion:string)=>void}
 
 export class Bonuses {
@@ -131,28 +131,45 @@ export class Bonuses {
     private act(n:Node,motion:string){this.hosts.get(n)?.play(motion)}
     // The feet stay on one line. Every squash and hop works from there.
     private stand(s:Sequence,parent:Node,i:number,x:number,foot:number,size:number){
-        const k=this.k,node=k.group(parent,['Mali','Chang','Ton'][i],x,foot)
-        const looks=new Map<string,Node>()
-        const look=(key:string)=>{
-            if(!looks.has(key))looks.set(key,k.still(node,'pose-'+who[i]+'-'+key,0,-size/2,size,size))
-            looks.forEach((n,name)=>{n.active=name===key})
-            return looks.get(key)!
-        }
-        let now=look('act'),at=-9,rest=0,high=0
+        const k=this.k,node=k.player(parent,i,x,foot-size*.03,size*.93,waiting[i])
+        let rest=0,idle=4
         this.hosts.set(node,{play:motion=>{
-            const key=stance[motion]||'act'
-            now=look(key);at=s.t;high=key==='act'?.03:.06;rest=key==='act'?0:s.t+1.5
+            if(k.calm)return
+            const party=motion==='Celebrate'||motion==='Jackpot'
+            if(party){k.program(node,motion==='Jackpot'?[['star',1.3],['jump',1.12]]:[['dance',9]]);rest=s.t+2.6}
+            else {
+                if(rest)k.act(node,waiting[i])
+                rest=0
+                k.act(node,/Cast|Boost|Refill|Draw/.test(motion)?power[i]:motion==='Triumph'?'star':motion==='Cheer'?'wave':motion==='Catch'?'hop':'wow')
+            }
+            idle=s.t+5.5
+            this.cheer(s,node,motion,i,x,foot,size)
         }})
         k.tick(()=>{
             if(!s.open||k.calm)return
-            if(rest&&s.t>rest){rest=0;now=look('act');at=s.t;high=.03}
-            const u=clip((s.t-at)/.42),hop=Math.sin(pi*u),land=Math.sin(pi*clip((s.t-at-.36)/.22))
-            const breath=.012*Math.sin(s.t*2.6+i),sy=1+breath+.06*hop-.07*land,sx=1-breath-.04*hop+.05*land
-            k.scale(now,sx,sy)
-            k.pos(now,0,-size/2*sy-size*high*hop)
-            now.angle=1.6*Math.sin(s.t*1.7+i*2)
+            if(rest&&s.t>rest){rest=0;k.act(node,waiting[i])}
+            // A quiet host greets the player now and then.
+            if(!rest&&s.t>idle){idle=s.t+6.5;k.act(node,['wai','wave','wave'][i])}
         })
         return node
+    }
+    // What the host throws tells the moment: coins for a win, water for a shot,
+    // petals from Mali. It flies up behind the host, never across a face.
+    private cheer(s:Sequence,node:Node,motion:string,i:number,x:number,foot:number,size:number){
+        const k=this.k,win=/Triumph|Celebrate|Jackpot/.test(motion)
+        if(k.calm||!win&&!/Cast|Boost|Refill|Cheer/.test(motion))return
+        const layer=k.group(node.parent!,'HostSplash')
+        layer.setSiblingIndex(node.getSiblingIndex())
+        const f=this.craft.fountain(layer,win?'coin':i===0?'flower':'drop',win?16:11,x,foot-size*.45,{vx:size*1.15,vy:size*2.3,life:1,spread:.25,size:size*.15,seed:s.t*10})
+        // The host's own water: from the bowl, the trunk or the blaster itself.
+        const shot=/Cast|Boost|Refill/.test(motion),front=k.group(node.parent!,'HostWater')
+        // It flies behind everyone, so it never lands on a neighbour's face.
+        front.setSiblingIndex(node.parent!.children.findIndex(n=>this.hosts.has(n)))
+        const from=()=>i===0?k.spot(node,'propN',40,-50):i===1?k.spot(node,'trunk5',0,40):k.spot(node,'propN',225,-67)
+        const jet=shot?this.craft.jet(front,from,x+size*1.02,foot-size*(i===1?.62:.3),size*(i===2?.08:.3),i===2?.03:.3,.34,size/500):()=>{}
+        const ring=this.craft.ring(layer,x,foot-size*.45,size*.85,0,.55,ink[skins[i]])
+        f.launch(0)
+        s.run(0,1.3,u=>{f.draw(u*1.3);ring(u*1.3);jet(u*1.3);if(u===1){k.remove(layer);k.remove(front)}})
     }
     private sky(s:Sequence,i:number){
         const k=this.k,bg=k.group(k.root,'Festival sky')
@@ -181,7 +198,6 @@ export class Bonuses {
         let selection=-1,locked=false
         const s=new Sequence(k,cancel)
         this.sky(s,1)
-        this.title(root,'BUY BONUS',375,78,84,545)
         const line=k.group(root,'Offers'),check=k.group(root,'Review purchase')
         const stars:Node[]=[]
         // The three stand knee-deep in the gold bank.
@@ -190,6 +206,8 @@ export class Bonuses {
             stars[i]=hero
             s.enter(hero,.075*i)
         }
+        // Chang's water arches behind the title, never over it.
+        this.title(root,'BUY BONUS',375,78,84,545)
         k.img(root,'goldBank',375,393,750,132)
         k.rect(root,375,458,750,11,'#7f3405',4)
         k.rect(root,375,454,750,6,'#ffda49',3)
@@ -197,6 +215,13 @@ export class Bonuses {
         const glints=seq(5,j=>k.img(root,'star',64+j*156,399+21*Math.sin(j*.9),51,51))
         k.tick(()=>{
             if(!k.calm&&s.open)glints.forEach((n,i)=>k.scale(n,.13+.76*Math.max(0,Math.sin(s.t*3-i*1.68))))
+        })
+        // While the player decides, the three take turns showing off their power.
+        let turn=0
+        k.tick(()=>{
+            if(k.calm||!s.open||s.t<1.4+turn*1.9)return
+            this.act(stars[[1,0,2][turn%3]],turn%2?'Boost':'Cast')
+            turn++
         })
         // Cards overlap the lower robe edge so the cast stands behind them.
         line.setSiblingIndex(root.children.length-1)
@@ -586,7 +611,7 @@ export class Bonuses {
                     rolling.forEach(icon=>k.streak(icon,.87*Math.sin(pi*u)))
                     if(u===1)k.remove(passing)
                 })
-                s.wait(stop+wait,()=>k.sound('stop'+(c+1)))
+                s.wait(stop+wait-.04,()=>k.sound('stop'+(c+1)))
             }
             s.wait(.34,()=>k.text(left,plan.turns.length-n-1+' / '+plan.turns.length))
             s.wait(stop+.53,()=>{
@@ -634,8 +659,12 @@ export class Bonuses {
         const splash=k.group(k.root,'powerContinue',375,667,750,1334)
         const actors:Node[]=[]
         const trio=plan.powers.length===3
+        const jets=[[-338,.3],[338,.38]].map(([x,at])=>this.craft.geyser(splash,x,60,640,at,1.6))
+        const glass=this.craft.lens(k.group(splash,'Glass',-375,-667),.5,150,640,14)
         const cast=k.still(splash,trio?'trio-mega':'pose-'+who[leader]+'-big',0,-318,720,560)
         s.enter(cast,0,.49)
+        s.wait(.34,()=>k.jolt(cast,1.3))
+        s.run(0,2.4,u=>{jets.forEach(draw=>draw(u*2.4));glass(u*2.4)})
         k.img(splash,skins[leader],0,10,628,106)
         k.label(splash,trio?'ALL THREE POWERS':'POWER REVEALED',0,8,52,577)
         const title=trio?'SPLASH TRIO':['MULTIPLIER','EXTRA BOARDS','5 RESPINS'][leader]
@@ -656,7 +685,7 @@ export class Bonuses {
             plan.powers.forEach((p:number)=>{
                 const x=trio?136+p*239:375
                 const foot=yy+ww*.54-24
-                actors[p]=this.stand(s,k.root,p,x,foot,Math.min(foot-6,ww*1.12))
+                actors[p]=this.stand(s,k.root,p,x,foot,Math.min(foot-22,ww*1.12))
                 s.enter(actors[p],.07*p,.46)
                 const name=['x2 / x3 / x4',count+' BOARD'+(count===1?'':'S'),'5 RESPINS'][p]
                 k.img(k.root,skins[p],x,yy+ww*.54,Math.max(228,ww),65)
@@ -939,7 +968,7 @@ export class Bonuses {
                     })
                 })
             }
-            seq(5,c=>s.wait(seconds+.10*c,()=>k.sound('stop'+(c+1))))
+            seq(5,c=>s.wait(seconds+.10*c-.03,()=>k.sound('stop'+(c+1))))
             s.wait(seconds+.54,afterStop)
         }
         k.alpha(go,138)

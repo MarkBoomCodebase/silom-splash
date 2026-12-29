@@ -72,7 +72,18 @@ add('market',fill('market',1500,500))
 add('roof',fill('roof',1500,500))
 add('train',within('train',1300,440))
 add('float',within('float',960,330))
-add('tuktuk',within('tuktuk',960,900))
+// The tuk-tuk in two layers: riders stand between its roof and its side panel.
+for(const [n,top,tall] of [['cartRoof',0,.49],['cartSide',.49,.51]])recipes.set(n,async()=>{
+  const {width,height}=await sharp(file('cart')).metadata(),y=Math.round(height*top)
+  return sharp(file('cart')).extract({left:0,top:y,width,height:Math.min(height-y,Math.round(height*tall))}).resize(1000)
+})
+add('tyre',()=>contain('tyre',260,260))
+add('board',within('board',760,200))
+add('floatie',within('floatie',600,420))
+recipes.set('floatieLip',async()=>{
+  const {width,height}=await sharp(file('floatie')).metadata(),y=Math.round(height*.45)
+  return sharp(file('floatie')).extract({left:0,top:y,width,height:height-y}).resize(600)
+})
 add('tank',within('tank',600,640))
 add('curl',()=>contain('curl',800,1030,0,'bottom'))
 add('lantern',()=>contain('lantern',240,346))
@@ -116,8 +127,6 @@ const extras=existsSync(fileURLToPath(new URL('./paint/',import.meta.url)))?
   readdirSync(fileURLToPath(new URL('./paint/',import.meta.url))).filter(n=>n.endsWith('.webp')).map(n=>n.slice(0,-5)):[]
 for(const n of extras){
   if(n.startsWith('scene'))add(n,async()=>sharp(file(n)).resize(750,1334,{fit:'cover',position:'top'}))
-  if(n.startsWith('pose'))add(n,()=>contain(n,720,720,6,'bottom'))
-  if(n.startsWith('trio'))add(n,()=>contain(n,960,720,6))
 }
 add('spirit',()=>contain('spirit',1120,800,6))
 add('foam',within('foam',640,480))

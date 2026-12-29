@@ -11,7 +11,7 @@ const xpos=(c:number)=>103+136*c
 const ypos=(r:number)=>667+124*r
 const skins=['red','blue','green']
 const glint=['#ff5672','#43edff','#8fff60']
-const WIDE=228,FULL=10
+const WIDE=228,FULL=10,LEAD=.045
 type Cell={node:Node,light:Node,pic:Node,tag:string,plume:Node,halo:Node}
 type Coin={node:Node,x:number,y:number,at:number,home:boolean}
 type Transfer={orb:Node,glow:Node,trail:Node[],x:number,y:number,i:number,t:number,up:boolean}
@@ -43,6 +43,7 @@ export class Reels {
     private glints:Node[]=[]
     private arrows:Node
     private stop:number[]=[]
+    private struck:boolean[]=[]
     private flying:Transfer[]=[]
     private elapsed=0
     private wheel=0
@@ -68,6 +69,7 @@ export class Reels {
     private counts=1
     private falls=1
     private meterKick=1
+    private splashes=0
     private punch=1
     constructor(private k:Kit,private g:any){
         const p=k.root
@@ -214,7 +216,7 @@ export class Reels {
         this.pops.forEach(p=>k.remove(p.n));this.pops=[]
         this.winHold=0;this.lastRank=-1
         this.ticks=0;this.delivered=false;this.dim=0
-        this.rolling=outcome;this.elapsed=0;this.fast=g.turbo;this.stop=[];this.lastStop=-1
+        this.rolling=outcome;this.elapsed=0;this.fast=g.turbo;this.stop=[];this.struck=[];this.lastStop=-1
         this.note(g.running?'AUTO   ·   '+g.autoLabel()+'   LEFT':'243 WAYS   ·   GOOD LUCK!')
         this.refresh()
         for(const col of this.strip)for(const cell of col){
@@ -222,12 +224,14 @@ export class Reels {
             k.alpha(cell.light,255);k.scale(cell.pic,1);k.alpha(cell.pic,255)
         }
         this.hosts.forEach((host,i)=>{k.after(.065*i,()=>k.pose(host,'Ready'))})
-        k.burst('Launch',375,1249);k.sound('spin')
+        k.burst('Launch',375,1249);k.sound('spin');k.audio.reel(true)
     }
-    private land(c:number){
+    // The symbols reach their rows here: latch, medal and light belong to this frame.
+    private hit(c:number){
         const k=this.k
-        this.lastStop=c
-        k.sound('stop'+(c+1))
+        // A tapped spin drops all five together, so one latch speaks for them.
+        if(!this.fast||this.g.turbo||c===4)k.sound('stop'+(c+1))
+        if(c===4)k.audio.reel(false)
         const target=this.rolling.columns[c]
         if(target.some((v:any)=>typeof v==='number'))k.sound('medal')
         for(let j=0;j<3;j++){
@@ -240,6 +244,9 @@ export class Reels {
                 k.pose(this.hosts[value],'Draw')
             }
         }
+    }
+    private land(c:number){
+        this.lastStop=c
         if(c===4)this.gather()
     }
     // Once the reels rest, the other symbols dim and every medal leaves its own
@@ -271,17 +278,19 @@ export class Reels {
     }
     private roll(dt:number){
         const k=this.k
-        this.elapsed+=dt*(this.fast?(this.g.turbo?2.75:6.25):1)
+        const rate=this.fast?(this.g.turbo?2.75:6.25):1
+        this.elapsed+=dt*rate
         for(let c=0;c<5;c++){
             if(this.stop[c])continue
             const elapsed=Math.max(0,this.elapsed-.042*c)
             const length=1.294+.076*c,steps=14+c
             const t=clamp(elapsed/length)
-            // Travel an integral number of rows. Decelerate only in the final fifth.
-            const at=steps*(t<.8?t:.8+(t-.8)*(1-2.5*(t-.8)))/.9
+            // Travel an integral number of rows. The reel gathers speed, keeps it
+            // and stops dead on the latch, so the eye and the ear share one moment.
+            const at=steps*(t<.12?t*t/.24:t-.06)/.94
             const whole=t===1?steps:Math.floor(Math.min(at,steps)), frac=t===1?0:at-whole
             const coast=elapsed-length
-            const velocity=clamp(elapsed/.12)*clamp((.99-t)/.19)
+            const velocity=clamp(elapsed/.12)*clamp((1-t)/.05)
             for(let j=0;j<4;j++){
                 const item=this.strip[c][j],slot=j===3?-1:j
                 const from=slot-whole
@@ -300,14 +309,16 @@ export class Reels {
                     k.scale(item.plume,1,isMedal?1:.67)
                     k.pos(item.plume,0,isMedal?-130:-88)
                 }
-                const ease=coast<0?0:Math.sin(clamp(coast/.13)*Math.PI)*5
+                const ease=coast<0||k.calm?0:Math.sin(clamp(coast/.17)*Math.PI)*13
                 k.pos(item.node,0,(slot-1+frac)*124+ease)
                 const speed=typeof code==='number'?0:velocity
                 k.streak(item.pic,speed)
                 k.scale(item.pic,1,1+(k.calm?0:.085*speed))
                 item.light.active=typeof code==='number'&&elapsed>0
             }
-            if(coast>=.13){this.stop[c]=1;this.land(c)}
+            // Speakers answer a few hundredths late, so the call goes out ahead.
+            if(coast>=-LEAD*rate&&!this.struck[c]){this.struck[c]=true;this.hit(c)}
+            if(coast>=.17){this.stop[c]=1;this.land(c)}
         }
         // Separate the final latch from the payout chord, without an extra
         // pause after a medal has already flown to its host.
@@ -382,7 +393,10 @@ export class Reels {
         for(const plan of out.plans)out.columns.forEach((col:any[],c:number)=>col.forEach((v,r)=>{
             if(v===plan.index)k.pulse(this.strip[c][r].node,0,0,190,190,glint[v],1.1,1,230)
         }))
-        if(out.plans.length)k.sound('bonus')
+        if(out.plans.length){
+            k.sound('bonus')
+            if(!this.fast&&!k.calm)out.columns.forEach((col:any[],c:number)=>col.forEach((v,r)=>{if(out.plans.some((p:any)=>p.index===v))k.fx(xpos(c),ypos(r),'water',5)}))
+        }
         if(!out.points){this.note(out.plans.length?'BONUS UNLOCKED!':'243 WAYS  ·  9 CREDITS PER SPIN');return}
         const ways=out.wins.reduce((s:number,w:any)=>s+w.ways,0)
         const best=out.wins.reduce((a:any,w:any)=>w.amount>a.amount?w:a)
@@ -397,7 +411,9 @@ export class Reels {
         this.frameWins(out.featuredCells)
         k.alpha(this.borders,0)
         // Lit reels ring upward, then the prize pours out of the board.
-        if(this.opens)for(let c=0;c<5;c++)if(out.featuredCells.some((j:number)=>j%5===c))k.after(this.reach(c),()=>k.sound('coin',c/9))
+        const lit=[0,1,2,3,4].filter(c=>out.featuredCells.some((j:number)=>j%5===c))
+        if(this.opens)lit.forEach((c,n)=>k.after(this.reach(c),()=>k.sound('combo'+(n+1))))
+        else k.sound('combo'+lit.length)
         k.after(this.opens,()=>k.sound(out.points>=9?'pour':'cash'))
         for(let j=0;j<15;j++){
             const c=j%5,r=Math.floor(j/5),cell=this.strip[c][r]
@@ -415,6 +431,35 @@ export class Reels {
         const lead=out.featuredCells.some((j:number)=>out.columns[j%5][Math.floor(j/5)]===0)?0:this.g.tally.count.round%3
         this.hosts.forEach((host,i)=>k.after(i*.05,()=>k.pose(host,out.points>=90?'Jackpot':out.points>=45?'Triumph':out.points>=9?'Celebrate':i===lead?'Cheer':'Catch')))
         if(!k.calm)this.celebrate(out)
+    }
+    // Songkran joins some wins. A small one now and then leaps from its own
+    // cells. A rich one draws water from all three bowls to the middle, then fountains,
+    // the river spirit and wet glass follow with the size of the prize. All of
+    // it stays under the readout and below the hosts' faces.
+    private soak(out:any){
+        const k=this.k,craft=this.craft,open=this.opens,layer=k.group(this.purse,'Splash')
+        const play=(draw:(t:number)=>void)=>this.show.push(draw)
+        if(out.points<9){
+            if(this.splashes++%3)return
+            out.featuredCells.slice(0,5).forEach((j:number)=>play(craft.crown(layer,xpos(j%5),ypos(Math.floor(j/5))+30,120,this.reach(j%5)+.12)))
+            k.after(.2,()=>k.sound('bubble'))
+            return
+        }
+        for(let i=0;i<3;i++){
+            play(craft.jet(layer,135+240*i,586,375+(i-1)*70,775,34,.06+.07*i,.5))
+            k.after(.06+.07*i,()=>k.pose(this.hosts[i],'Cast'))
+        }
+        play(craft.crown(layer,375,800,430,open-.04))
+        k.after(.08,()=>k.sound('spray'))
+        const sides=(gap:number,tall:number,at:number)=>{for(const x of [gap,750-gap])play(craft.geyser(layer,x,1008,tall,at,1.35))}
+        sides(42,400,open+.1)
+        if(out.points<45)return
+        sides(150,330,open+.35)
+        play(craft.gallop(layer,880,390,open+.45,1.5))
+        k.after(open+.4,()=>k.sound('wave'))
+        if(out.points<90)return
+        play(craft.lens(layer,open+.15,590,960,14))
+        k.after(open+.7,()=>k.sound('trumpet'))
     }
     private reach(c:number){return this.fast||this.k.calm?.03+c*.016:.05+c*.11}
     // The symbols stay still. Two sparks run around each lit frame while the
@@ -437,6 +482,7 @@ export class Reels {
             }
         }
         const open=this.opens,done=open+.1+this.counts
+        if(!this.fast)this.soak(out)
         this.show.push(craft.ring(this.purse,375,791,rich?330:260,open,.6,'#ffc53c'))
         if(rich){
             const gush=craft.fountain(this.purse,'coin',this.fast?6:out.points>=45?26:14,375,850,{vx:290,vy:780,life:1.3,spread:.5,size:48})
@@ -477,9 +523,10 @@ export class Reels {
                 k.text(this.value,'+'+v);k.text(this.bars[2],v)
                 this.note('WIN   '+v+this.waysText)
             }
-            const pulses=this.fast?2:out.points>=9?8:6
+            const pulses=this.fast?3:out.points>=9?13:9
             if(t>=(this.ticks+1)/(pulses+1)&&this.ticks<pulses){
-                this.ticks++;this.punch=0
+                this.ticks++
+                if(this.ticks%2)this.punch=0
                 k.sound('coin',t)
             }
             const q=clamp((a-this.ttl+this.falls)/(this.falls*.86)),drop=q*q*(3-2*q)
@@ -526,6 +573,8 @@ export class Reels {
         layer.setSiblingIndex(this.hosts[i].getSiblingIndex())
         const gold=this.craft.fountain(layer,'coin',26,0,90,{vx:150,vy:900,g:1700,life:1.15,spread:.6,size:42})
         gold.launch(.5)
+        const jets=[-88,88].map((x,j)=>this.craft.geyser(layer,x,130,330,.3+.08*j,1))
+        k.after(.3,()=>k.sound('spray'))
         const from=this.level[i]
         k.after(.22,()=>k.sound('coin',.4));k.after(.45,()=>{k.sound('pour');k.pose(this.hosts[i],'Cast')})
         this.hosts.forEach((n,j)=>{if(j!==i)k.after(.3+.1*j,()=>k.pose(n,'Cheer'))})
@@ -535,7 +584,7 @@ export class Reels {
             this.stack(i)
             k.pos(tray.node,t<.6?3*Math.sin(t*46):0,122)
             k.scale(tray.node,1+.08*Math.sin(Math.PI*clamp((t-.4)/.4)))
-            gold.draw(t)
+            gold.draw(t);jets.forEach(draw=>draw(t))
         })
         k.after(1.3,done)
     }

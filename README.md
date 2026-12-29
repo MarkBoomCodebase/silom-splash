@@ -2,7 +2,7 @@
 
 เกมสงกรานต์บนถนนสีลม สร้างด้วย Cocos Creator 3.8.8 และ DragonBones ใช้เครดิตทดลอง มี 243 วิธีชนะและโบนัส Pick Bonus, Free Games และ Hold & Spin
 
-[เล่นเกมบน Cloud](https://silom-splash-demo.pulse-arcade.workers.dev/?v=908eef9a) · [ดาวน์โหลดเกมสำหรับเล่นในเครื่อง](https://github.com/MarkBoomCodebase/silom-splash/releases/latest) · [เปิดดูซอร์ส Cocos](studio/previews/silom-creator/)
+[เล่นเกมบน Cloud](https://silom-splash-demo.pulse-arcade.workers.dev/?v=0274ef44) · [ดาวน์โหลดเกมสำหรับเล่นในเครื่อง](https://github.com/MarkBoomCodebase/silom-splash/releases/latest) · [เปิดดูซอร์ส Cocos](studio/previews/silom-creator/)
 
 ## พัฒนาต่อด้วย Claude
 

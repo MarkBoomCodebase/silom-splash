@@ -53,7 +53,7 @@ export class Shows {
         // The feature's own host leads its award. Otherwise the three take turns.
         const lead = subtitle.includes('PICK') ? 0 : subtitle.includes('FREE') ? 1 : subtitle.includes('HOLD') ? 2 : this.turn++ % 3;
         const name = 'pose-' + who[lead];
-        const acts: Pose[] = [];
+        const acts: Pose[] = [], glass = k.group(p, 'WetEdges');
         const perform = (key: string, start: number, y: number, width: number, style: any) => {
             acts.forEach(a => a.leave(start));
             acts.push(craft.pose(cast, key, 375, y, width, start, style));
@@ -125,6 +125,12 @@ export class Shows {
                 entrances[rank](t);
                 showers[rank % 2].forEach(f => f.launch(t));
                 if (rank && !skip) sparkle.launch(t);
+                // Water answers every promotion, taller each time, behind the cast.
+                if (!k.calm) {
+                    for (const x of [58, 692]) halos.push(craft.geyser(rings, x, 1010, 560 + 110 * rank, t + .1, 1.6));
+                    if (rank > 1) for (const x of [190, 560]) halos.push(craft.geyser(rings, x, 1010, 640, t + .3, 1.4));
+                    if (rank && !skip) halos.push(craft.lens(glass, t + .12, 130, 640, 8 + 3 * rank));
+                }
                 halos.push(craft.ring(rings, 375, 480, 640, t, .8, hue[3]));
                 titles.forEach((n, i) => { n.active = i === rank; skins[i].active = i === rank; });
                 if (rank > 0 && !skip) k.sound('rankup');
@@ -154,6 +160,7 @@ export class Shows {
                     if (receipt) receipt.active = true;
                 }
                 finale.launch(t); sparkle.launch(t);
+                acts.forEach(a => k.jolt(a.node, 1.3));
                 halos.push(craft.ring(rings, 375, meterY, 620, t, .8, '#fff3b0'));
                 if (rank < 2) perform(name + '-dance', t + .2, 395, 680, { tall: 640, hop: 30, beat: 1.5, tilt: 6 });
             } else if (total > 0 && total < amount && t - lastSound > .112 + .135 * (elapsed / duration) ** 3 && local > .19) {

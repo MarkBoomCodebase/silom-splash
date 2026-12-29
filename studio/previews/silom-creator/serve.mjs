@@ -25,7 +25,10 @@ const server = createServer((req,res)=>{
   if(!['GET','HEAD'].includes(req.method)) return end(405)
   let key
   try{ key=decodeURIComponent(req.url.split('?')[0]) }catch{ return end(400) }
-  const path=files.get(key==='/'?'/index.html':key)
+  if(key==='/') key='/index.html'
+  // A new build renames its files, so read the folder again for the page and for any unknown name.
+  if(key==='/index.html'||!files.has(key)) { files.clear(); try{ list(root,'/') }catch{ return end(503) } }
+  const path=files.get(key)
   if(!path) return end(404)
   const info=statSync(path,{throwIfNoEntry:false})
   if(!info?.isFile()) return end(404)
@@ -33,7 +36,7 @@ const server = createServer((req,res)=>{
   if(req.method==='HEAD') return res.end()
   createReadStream(path).on('error',()=>res.destroy()).pipe(res)
 })
-server.listen(0,host,()=>{
+server.listen(Number(process.env.PORT)||0,host,()=>{
   const url='http://'+host+':'+server.address().port+'/'
   console.log('Silom Splash · Cocos Creator 3.8.8\n'+url+'\nPress Ctrl+C to close the local server.')
   if(process.platform==='win32' && process.argv.includes('--open')) {

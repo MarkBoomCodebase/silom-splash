@@ -148,7 +148,7 @@ async function qa(scenario, site = '', width = 390, height = 844, hash = '') {
       await scenario({ p, wait, snap, see, tap, state })
       if (
         !(await p.evaluate(
-          () => Object.keys(host.kit.audio.tracks).length === 60 && logAudio.some((s) => s[1] === 'running'),
+          () => Object.keys(host.kit.audio.tracks).length === 70 && logAudio.some((s) => s[1] === 'running'),
         ))
       )
         throw Error('Missing audio')

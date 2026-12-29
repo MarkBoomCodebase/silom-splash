@@ -1,10 +1,22 @@
 import {Color,Node,Sprite,SpriteFrame,Texture2D,resources,Layers,Label,TTFFont,Graphics,UITransform,UIOpacity,isValid,EventTouch,Mask,EffectAsset,Material} from 'cc'
-import {SilomCast} from './SilomCast'
+import {SilomCast,Program} from './SilomCast'
 import {Sound} from './Sound'
 const color=(hex:string)=>new Color().fromHEX(hex)
 type Particle={node:Node,kind:string,x:number,y:number,vx:number,vy:number,g:number,life:number,t:number,rot:number}
 const amounts=new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})
 
+// What a full-body character does while it waits in a scene, by scene name.
+const own=['wai','spray','wave'],ready=['offer','idle','aim']
+const programs:Record<string,(who:number)=>Program>={
+    act:who=>[[ready[who],99]],
+    run:()=>[['run',99]],close:()=>[['close',99]],super:who=>[[who===1?'surf':'jump',99]],
+    nice:who=>[['wave',1.5],[ready[who],1.6],[own[who],1.3],['dance',2.4]],
+    big:who=>[['star',1.5],['dance',2.4],[own[who],1.3],['jump',2.24]],
+    dance:()=>[['dance',2.4],['star',1.5],['jump',2.24]],
+    story:()=>[['parade',99]],
+    mega:who=>[['star',1.5],['jump',2.24],['dance',2.4],[own[who],1.3]],
+    trio:who=>[['jump',2.24],['parade',3],['star',1.5],[own[who],1.3]],
+}
 export class Kit {
     root:Node
     overlay:Node
@@ -29,6 +41,8 @@ export class Kit {
     private layer:Node
     private parent:Node
     private seed=384
+    private warming=!this.calm
+    private warmth=-.6
     private rand(){this.seed=(Math.imul(1664525,this.seed)+1013904223)>>>0;return this.seed/4294967296}
 
     constructor(canvas:Node){
@@ -175,15 +189,77 @@ export class Kit {
     }
     reframe(n:Node,w:number,h:number){n.getComponent(UITransform)!.setContentSize(w*1.6,h*1.6)}
     // A painted pose keeps its own proportions inside a width and a height limit.
+    // Characters come alive on their own bones; reduced motion keeps the painting.
     still(parent:Node,key:string,x:number,y:number,width:number,tall=1200,sway=true){
+        const [kind,name,scene]=key.split('-')
+        if(kind==='pose'){
+            const size=Math.min(width,tall),n=this.group(parent,key,x,y,size,size)
+            this.cast.player(n,['mali','chang','ton'].indexOf(name),size*.91,0,size*.47,this.calm)
+            this.cast.program(n,programs[scene]!(['mali','chang','ton'].indexOf(name)))
+            return n
+        }
+        if(kind==='trio')return this.friends(parent,name,x,y,Math.min(width,tall/.75))
         const frame=this.frames.get(key)
         if(!frame)throw Error('Unknown sprite '+key)
         const {width:w,height:h}=frame.originalSize
         const fit=Math.min(width/w,tall/h)
+        if(sway&&!this.calm){
+            const n=this.group(parent,key,x,y,w*fit,h*fit)
+            if(this.cast.puppet(n,key,frame.texture as Texture2D,w*fit))return n
+            this.remove(n)
+        }
         const n=this.img(parent,key,x,y,w*fit,h*fit)
         if(sway&&!this.calm&&!frame.packable&&this.swayMaterial)n.getComponent(Sprite)!.customMaterial=this.swayMaterial
         return n
     }
+    // One jointed character with its feet at (x, foot).
+    player(parent:Node,who:number,x:number,foot:number,height:number,act='idle'){
+        const n=this.group(parent,['Mali','Chang','Ton'][who],x,foot,height*.6,height)
+        this.cast.player(n,who,height,0,0,this.calm)
+        this.act(n,act)
+        return n
+    }
+    // All three together. In `super` they celebrate inside the golden bowl.
+    private friends(parent:Node,name:string,x:number,y:number,w:number){
+        const n=this.group(parent,'trio-'+name,x,y,w,w*.75),bowl=name==='super'
+        if(bowl)this.img(n,'tray2',0,w*.2,w*.98,w*.6125)
+        for(const who of [0,2,1]){
+            const tall=w*(who===1?.6:.68)
+            const a=this.player(n,who,(who===1?.02:who-1)*w*(bowl?.27:.31),w*(bowl?.4:who===1?.36:.33),tall)
+            // Shoulder to shoulder, Ton waves with open hands.
+            if(who===2)this.cast.prop(a,-1)
+            if(who===0&&name==='story')this.cast.prop(a,0,true)
+            const list=programs[bowl?'trio':name](who)
+            // Each friend starts at another point, so the group never moves as one.
+            this.cast.program(a,name==='story'?list:[...list.slice(who),...list.slice(0,who)])
+        }
+        if(bowl)this.img(n,'lip2',0,w*.2,w*.98,w*.6125)
+        return n
+    }
+    // Every jointed character in a picture: itself, or the friends inside it.
+    players(n:Node):Node[]{return this.cast.isPlayer(n)?[n]:n.children.filter(c=>this.cast.isPlayer(c))}
+    act(n:Node,name:string){this.players(n).forEach(p=>this.cast.act(p,name))}
+    program(n:Node,list:Program){this.players(n).forEach(p=>this.cast.program(p,list))}
+    // Chang wears a swim ring in place of legs. Its far side is behind him, its
+    // near side in front. Call the result again after moving the node by hand.
+    swimRing(node:Node,size:number){
+        const w=size*.62,parent=node.parent!
+        this.cast.ring(node)
+        const back=this.still(parent,'floatie',0,0,w,1200,false),front=this.still(parent,'floatieLip',0,0,w,1200,false)
+        back.setSiblingIndex(node.getSiblingIndex())
+        front.setSiblingIndex(node.getSiblingIndex()+1)
+        const tall=back.getComponent(UITransform)!.height,low=front.getComponent(UITransform)!.height
+        const follow=()=>{
+            const p=this.spot(node,'hip',0,-10),z=node.scale.x,a=node.active,r=node.angle*Math.PI/180
+            for(const [n,dy] of [[back,0],[front,(tall-low)/2*z]] as [Node,number][]){
+                n.active=a;n.angle=node.angle
+                this.pos(n,p.x+dy*Math.sin(r),p.y+dy*Math.cos(r));this.scale(n,z)
+            }
+        }
+        follow();this.tick(follow)
+        return follow
+    }
+    spot(n:Node,bone:string,x=0,y=0){return this.cast.spot(n,bone,x,y)}
     // Full 0..1 UVs stay independent of dynamic atlas packing. Each light
     // type shares one additive pass and is positioned in its owner's layer.
     radiance(parent:Node,x:number,y:number,width:number,height:number,hex:string,shape=0){
@@ -262,6 +338,8 @@ export class Kit {
         this.cast.add(n,i,w,motion)
         return n
     }
+    // A shot, a landing or a cheer runs through a painted character once.
+    jolt(n:Node,power=1){this.cast.jolt(n,power);this.players(n).forEach(p=>p!==n&&this.cast.jolt(p,power))}
     pose(n:Node,motion:string){this.cast.play(n,motion)}
     blaster(parent:Node,x:number,y:number,w:number){
         const n=this.group(parent,'WaterBlaster',x,y,w,w*.75)
@@ -298,6 +376,11 @@ export class Kit {
     }
     step(dt:number){
         this.audio.step(dt)
+        // The title page is a quiet place to prepare the painted cast.
+        if(this.warming&&this.root?.name==='Title'&&(this.warmth+=dt)>.1){
+            this.warmth=0
+            this.warming=this.cast.warm(this.root,key=>this.frames.get(key)!.texture as Texture2D)
+        }
         // The incoming actor's first cue should be visible after the curtain.
         // The crossing itself uses Cocos tweens independent of this clock.
         const frame=dt

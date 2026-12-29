@@ -1,4 +1,4 @@
-"""Build every slot cue and the four scene themes.
+"""Build every slot cue and the four scene themes. CUES_ONLY=1 leaves the music alone.
 
 Every sound is a Magnific recording: a kalimba, casino stings, coins,
 latches, cheers, water and four story scores. No tones are synthesized here.
@@ -65,11 +65,21 @@ def cue(name, a, level=-19.6, fade=60):
     print(f'{name:<7}{1000*n/RATE:6.0f} ms  peak {np.abs(a).max():.2f}  rms {20*math.log10(rms(a)):.1f}')
 
 
-def live(name):
+def live(name, file=None):
     """A Magnific slot recording, started on its first sound."""
-    a = read('live-'+name)
+    a = read(file or 'live-'+name)
     loud = np.abs(a).max(1)
     return unit(a[max(0, int(np.argmax(loud > loud.max()*.05))-round(.003*RATE)):])
+
+
+def peak(name, ms, speed=1.0, lead=3):
+    """The hardest hit of a recording, with only `lead` ms in front of it."""
+    a = read(name)
+    loud = np.abs(a).max(1)
+    top = int(np.argmax(loud))
+    near = loud[max(0, top-round(.03*RATE)):top+1]
+    at = top-len(near)+1+int(np.argmax(near > .35*loud[top]))
+    return unit(cut(a, max(0, at*1000/RATE-lead), ms, speed))
 
 
 def layer(ms, *parts):
@@ -82,25 +92,38 @@ def layer(ms, *parts):
     return a
 
 
-stop, pluck, mallet = read('stop-b'), live('pluck'), live('mallet')
+pluck, mallet, bell, clink = live('pluck'), live('mallet'), live('coin', 'win-a'), live('coin')
 pour, crowd = live('pour'), live('cheer')
-# One latch per reel. Each climbs in pitch so the fifth completes the phrase.
+# One latch per reel: a metal click over a low thump. The sound starts on the
+# hit itself, and each climbs in pitch so the fifth completes the phrase.
 for i, speed in enumerate([.92, .98, 1.05, 1.12, 1.20]):
-    cue('stop'+str(i+1), cut(stop, 0, 215 if i < 4 else 330, speed), -19.6, 90)
-cue('spin', cut(live('spin'), 0, 700), -20.5, 220)
+    ms = 215 if i < 4 else 330
+    cue('stop'+str(i+1), layer(ms, (peak('stop-b', ms, speed), 0, .8), (peak('impact-a', 170, 1.25+.12*i), 0, .9 if i < 4 else 1.1)), -18.6, 90)
+cue('spin', cut(live('spin'), 0, 520), -20.5, 260)
+# The reels rattle for as long as they turn. Sound.ts cuts this at the last latch.
+wheel = unit(cut(read('wheel-a'), 160, 1050))
+cue('reel', layer(2300, *[(cut(wheel, 0, 700, 1.4)*np.minimum(1, np.minimum(np.arange(round(.7*RATE)), np.arange(round(.7*RATE))[::-1])/(.06*RATE))[:, None], 640*i, 1) for i in range(4)],
+    (cut(read('rush-b'), 0, 1900, .7), 0, .25)), -23, 200)
+# A win lights its reels from left to right. Each adds a bell to the run before.
+G = [783.99, 880, 987.77, 1174.66, 1318.51, 1567.98, 1760, 1975.53, 2349.32, 2637.02]
+for i, run in enumerate([(0,), (1, 3), (3, 5), (4, 5, 7), (5, 7, 8, 9)]):
+    parts = [(cut(bell, 0, 620, G[n]/1050), 34*j, .8+.12*j) for j, n in enumerate(run)]
+    cue('combo'+str(i+1), layer(620, *parts, (clink, 0, .35+.1*i), (cut(pluck, 0, 420, G[run[0]]/2/524.1), 0, .5)), -20+.4*i, 330)
 cue('confirm', cut(live('confirm'), 0, 720), -20, 240)
 cue('cash', cut(live('cash'), 0, 900), -19.6, 260)
 cue('pour', cut(pour, 0, 1900), -19.4, 700)
 cue('cheer', cut(crowd, 0, 1500), -20, 600)
 # Tuned cues get a second copy a semitone higher for the Hold & Spin music.
 for up, tag in [(1, ''), (2**(1/12), 'h')]:
-    # The collect ladder: a kalimba (524.1 Hz) over a soft mallet (443 Hz),
-    # both tuned to the same step of the G pentatonic scale.
-    for i, note in enumerate([587.33, 659.26, 783.99, 880, 987.77, 1174.66, 1318.51, 1567.98]):
-        cue(f'coin{i+1}{tag}', layer(420, (cut(pluck, 0, 420, note*up/524.1), 0, 1), (cut(mallet, 0, 420, note*up/443), 0, .45)), -20.5, 160)
+    # The collect ladder: a slot bell (1050 Hz) and a coin clink over a kalimba
+    # (524.1 Hz) an octave lower, all on one step of the G pentatonic scale.
+    for i, note in enumerate(G):
+        cue(f'coin{i+1}{tag}', layer(420, (cut(bell, 0, 420, note*up/1050), 0, 1), (clink, 0, .3), (cut(pluck, 0, 420, note*up/2/524.1), 0, .5),
+            (cut(mallet, 0, 200, note*up/2/443), 0, .2)), -20.5-.12*i, 230)
     cue('medal'+tag, cut(live('medal'), 0, 700, up), -19.8, 260)
     cue('rankup'+tag, layer(1500, (cut(live('rankup'), 0, 1500, up), 0, 1), (crowd, 120, .22)), -19, 480)
-    cue('win'+tag, layer(1800, (cut(live('win'), 0, 1700, up), 0, 1), (pour, 260, .3)), -19, 620)
+    cue('win'+tag, layer(1800, (cut(live('win'), 0, 1700, up), 0, 1), (pour, 260, .3),
+        *[(cut(bell, 0, 900, G[n]*up/1050), 60*j, .42) for j, n in enumerate((5, 7, 8, 9))]), -19, 620)
     cue('bonus'+tag, layer(2300, (cut(live('bonus'), 0, 2300, up), 0, 1), (pour, 420, .24)), -19, 700)
     cue('enter'+tag, cut(live('enter'), 0, 1300, up), -19.4, 460)
     cue('jackpot'+tag, layer(4300, (cut(live('jackpot'), 0, 4300, up), 0, 1), (crowd, 500, .4), (pour, 1500, .5)),
@@ -115,6 +138,9 @@ for name, source, start, length, level, fade in [
         ('wheel', 'wheel-a', 0, 1220, -20, 260), ('stop', 'tick-a', 97, 110, -19.6, 50),
         ('impact', 'impact-a', 0, 900, -19, 280)]:
     cue(name, cut(read(source), start, length), level, fade)
+
+if os.environ.get('CUES_ONLY'):
+    raise SystemExit
 
 # The four story scores. Their strongest bar lands on the close-up or on the
 # title: seconds of lead-in, first second used, one bar taken out, quiet lift.

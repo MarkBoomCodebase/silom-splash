@@ -1,6 +1,6 @@
 # Silom Splash · Cocos Creator 3.8.8
 
-[เล่นเดโมบน Cloudflare](https://silom-splash-demo.pulse-arcade.workers.dev/?v=908eef9a) หรือสร้างเกมจาก [รากโปรเจกต์](../../../README.md) ก่อนเปิด **Play Silom Splash.cmd** เซิร์ฟเวอร์ในเครื่องใช้ Node.js และเปิดรับเฉพาะ 127.0.0.1
+[เล่นเดโมบน Cloudflare](https://silom-splash-demo.pulse-arcade.workers.dev/?v=0274ef44) หรือสร้างเกมจาก [รากโปรเจกต์](../../../README.md) ก่อนเปิด **Play Silom Splash.cmd** เซิร์ฟเวอร์ในเครื่องใช้ Node.js และเปิดรับเฉพาะ 127.0.0.1
 
 เกมเป็นเดโมเครดิตทดลอง เริ่มที่ 10,000 เครดิต ค่าหมุน 9 เครดิต กดตัวละครเพื่อฝึกโบนัสโดยไม่กระทบยอดหรือประวัติ BUY BONUS ใช้เครดิตทดลอง 720 หรือ 1,800 เครดิต ไม่มีการชำระเงินหรือแลกเงิน
 

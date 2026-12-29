@@ -125,24 +125,34 @@ export class Story {
         const spray = c.fountain(p, cast === 0 ? 'flower' : 'drop', 26, 375, 760, { vx: 600, vy: 900, life: 1.5, spread: .3, size: 58, seed: 60 })
         gold.launch(HIT); spray.launch(HIT + .05)
         s.frame(gold.draw); s.frame(spray.draw)
-        const node = k.still(p, cast === 3 ? 'trio-mega' : 'pose-' + who[cast] + '-close', 375, 620, 750, 900)
+        const node = cast === 3 ? k.still(p, 'trio-mega', 375, 620, 690, 900) : k.still(p, 'pose-' + who[cast] + '-close', 375, 0, [880, 910, 1000][cast], 1180)
+        const middle = [690, 800, 690, 620][cast], float = cast === 1 ? k.swimRing(node, 910) : null
+        let landed = false
         s.frame(t => {
             const u = t - HIT
             node.active = u >= 0 && t < TITLE
-            if (!node.active) return
+            if (!node.active) { float?.(); return }
+            if (!landed && u > .22) { landed = true; k.jolt(node, 1.2) }
             k.scale(node, (.25 + .75 * back(u / .34)) * (1 + .05 * u))
-            k.pos(node, 375, 620 + 260 * (1 - out(u / .3)))
+            k.pos(node, 375, middle + 260 * (1 - out(u / .3)))
             node.angle = 5 * Math.sin(u * 3)
+            float?.()
         })
+        // The leap throws water onto the glass, clear of the face.
+        s.frame(c.lens(p, HIT + .12, 120, 980, 16))
         s.frame(c.flash(p, HIT - .05, .34, .42))
     }
 
     private card(s: CueSheet, p: Node, index: number, cast: number) {
         const k = this.k, c = this.craft, card = k.group(p, 'TitleCard')
         s.frame(c.rain(card, cast === 0 ? 'flower' : cast === 1 ? 'drop' : 'coin', 12, 40, .22))
+        // Fountains greet the host from both sides of the street.
+        for (const [x, lag] of [[62, .18], [688, .26], [62, 2.2], [688, 2.3]]) s.frame(c.geyser(card, x, 800, 640, TITLE + lag, 1.7))
+        if (cast === 0) this.spray(s, card, 'hibiscus', 14, 375, 700, TITLE + .2, { vx: 520, vy: 900, life: 1.8, size: 62, spread: .6 })
+        if (cast === 2) this.spray(s, card, 'coin', 18, 375, 700, TITLE + .2, { vx: 520, vy: 900, life: 1.8, size: 54, spread: .6 })
         s.frame(cast === 3
             ? c.pose(card, 'trio-super', 375, 470, 700, TITLE, { hop: 12, beat: 1, tilt: 1.4, dy: 60 }).draw
-            : c.pose(card, 'pose-' + who[cast] + '-big', 375, 450, 640, TITLE, { hop: 26, beat: 1.2, tilt: 4, dy: 60 }).draw)
+            : c.pose(card, 'pose-' + who[cast] + '-big', 375, 470, 590, TITLE, { hop: 26, beat: 1.2, tilt: 4, dy: 60 }).draw)
         const burst = c.fountain(card, 'star', 24, 375, 870, { vx: 520, vy: 760, life: 1, size: 52 })
         burst.launch(TITLE + .16)
         s.frame(burst.draw)
@@ -170,15 +180,15 @@ export class Story {
     }
 
     // A runner crosses the shot with a hop, a lean and a splash at each step.
-    private runner(s: CueSheet, p: Node, key: string, width: number, foot: number, path: (t: number) => { x: number, up?: number, tilt?: number, on: boolean, dry?: boolean }, stride = 5.4) {
+    // Jointed characters run on their own legs, so the picture itself only travels.
+    private runner(s: CueSheet, p: Node, key: string, width: number, foot: number, path: (t: number) => { x: number, up?: number, tilt?: number, on: boolean, dry?: boolean }) {
         const k = this.k, n = k.still(p, key, 0, 0, width)
         const steps = k.calm ? [] : [0, 1, 2, 3, 4, 5].map(() => k.img(p, 'drop', 0, 0, 34, 34))
         s.frame(t => {
-            const at = path(t), beat = Math.abs(Math.sin(t * stride)), up = at.up ?? 0
+            const at = path(t), up = at.up ?? 0
             n.active = at.on
-            k.pos(n, at.x, foot - width / 2 - up - 26 * beat)
-            k.scale(n, 1 + .035 * (1 - beat), 1 - .035 * (1 - beat))
-            n.angle = -(at.tilt ?? 0) + 3.5 * Math.cos(t * stride)
+            k.pos(n, at.x, foot - width / 2 - up)
+            n.angle = -(at.tilt ?? 0)
             steps.forEach((d, i) => {
                 const f = (t * 2.6 + i / 6) % 1
                 d.active = at.on && !at.dry
@@ -215,13 +225,22 @@ export class Story {
                 k.scale(body, 1 + .16 * Math.sin(Math.PI * clamp((t - .35 - i * .44) / .3)))
             }
         })
-        this.runner(s, p, 'pose-mali-run', 500, LANE + 130, t => ({ on: t < SHOT, x: -200 + 560 * out(t / .8) + 640 * smooth((t - 2.05) / .55) }))
+        const girl = this.runner(s, p, 'pose-mali-run', 560, LANE + 130, t => ({ on: t < SHOT, x: -200 + 560 * out(t / .8) + 640 * smooth((t - 2.05) / .55) }))
+        // The full bowl spills behind her with every step.
+        s.frame(c.trail(p, () => k.spot(girl, 'propN', -50, -30), t => t < SHOT - .1, -330, -260))
+        // She kicks through two puddles on her way.
+        for (const [x, at] of [[150, .55], [380, 1.35]]) { s.frame(c.crown(p, x, LANE + 118, 210, at)); s.on(at, () => k.sound('bubble')) }
         s.frame(c.rain(p, 'flower', 12, 40, .2))
         // The second shot stays on the bowls.
         const seat = k.group(p, 'Blessing')
         s.frame(t => { seat.active = t >= SHOT + .1 })
-        const water = c.pose(seat, 'pose-mali-act', 285, 625, 590, SHOT + .1, { hop: 10, beat: .9, tilt: 2, dx: -420, dy: 0 })
-        const places = [[375, 1000, 270], [140, 1090, 230], [610, 1090, 230]]
+        // Water for the far bowls passes behind her.
+        const streams = k.group(seat, 'Streams')
+        // She stands on a lotus float above the bowls.
+        const stage = k.still(seat, 'float', 285, 0, 400)
+        s.frame(t => k.pos(stage, 285 - 420 * (1 - out((t - SHOT - .1) / .4)), 905 + 5 * Math.sin(t * 2)))
+        const water = c.pose(seat, 'pose-mali-act', 285, 590, 590, SHOT + .1, { hop: 10, beat: .9, tilt: 2, dx: -420, dy: 0 })
+        const places = [[420, 1050, 250], [140, 1100, 230], [625, 1080, 230]]
         places.forEach(([x, y, w], q) => {
             const n = k.group(seat, 'BlessedBowl', x, y), at = SHOT + .35 + q * .12, full = 3.7 + q * .42
             c.tray(n, q, w).fill(0)
@@ -231,9 +250,14 @@ export class Story {
                 c.pile(pile, q, w, clamp((t - full) / .6))
             })
             this.spray(s, seat, 'coin', 14, x, y - 60, full + .1, { vx: 170, vy: 700, life: 1.1, seed: q * 20 })
+            s.frame(c.crown(seat, x, y - 50, w * .8, full))
+            // A real throw for each bowl: dip, swing, and the water lands.
+            s.on(full - .46, () => { k.act(water.node, 'offer'); k.act(water.node, 'pour'); k.sound('spray') })
+            s.frame(c.jet(streams, () => k.spot(water.node, 'propN', 40, -50), x, y - 62, 120, full - .2, .3))
             s.on(full, () => { k.sound('bowl'); k.sound('coin', q / 2) })
         })
-        s.on(SHOT + .5, () => k.sound('spray'))
+        this.spray(s, seat, 'hibiscus', 16, 375, 900, 4.55, { vx: 430, vy: 1000, life: 1.5, size: 60, spread: .4 })
+        s.on(4.98, () => k.act(water.node, 'star'))
         s.frame(water.draw)
     }
 
@@ -255,20 +279,33 @@ export class Story {
             wall.active = t < SHOT + .4
             k.pos(wall, -330 + 210 * smooth(t / 2) + 900 * smooth((t - 1.9) / .8), 905 + 14 * Math.sin(t * 5))
         })
-        this.runner(s, p, 'pose-chang-run', 440, LANE + 50, t => ({ on: t < SHOT, x: 40 + 440 * smooth(t / 1.9) + 620 * smooth((t - 2.1) / .5), tilt: 4 }), 6.4)
-        const jump = this.k.still(p, 'pose-chang-super', 0, 0, 560)
+        const calf = this.runner(s, p, 'pose-chang-run', 520, LANE + 50, t => ({ on: t < SHOT, x: 40 + 440 * smooth(t / 1.9) + 620 * smooth((t - 2.1) / .5), tilt: 0 }))
+        s.frame(c.trail(p, () => k.spot(calf, 'trunk5', 0, 40), t => t > .3 && t < SHOT - .1, -260, -620, 24))
+        // The leap wakes the river spirit, who gallops along below him.
+        const mist = k.group(p, 'Mist'), river = k.group(p, 'RiverSpirit')
+        s.frame(c.geyser(river, 110, 1080, 760, SHOT + .05, 1.4))
+        s.frame(c.geyser(river, 640, 1080, 620, 3.9, 1.3))
+        s.frame(c.gallop(river, 900, 430, SHOT + .75, 1.75))
+        // He rides a board on top of the wave, knees bent, arms out.
+        const jump = k.group(p, 'WaveRide')
+        k.img(jump, 'board', 0, 262, 500, 92)
+        const rider = k.still(jump, 'pose-chang-super', 0, 0, 560)
+        s.frame(c.trail(p, () => { const a = jump.angle * Math.PI / 180, z = jump.scale.x; return { x: jump.position.x + z * (-230 * Math.cos(a) + 262 * Math.sin(a)), y: -jump.position.y + z * (230 * Math.sin(a) + 262 * Math.cos(a)) } },
+            t => t > SHOT + .2 && t < HIT - .1, -300, -170, 30, 54))
         s.frame(t => {
             const u = clamp((t - SHOT - .1) / 2.3)
             jump.active = t >= SHOT + .1
             k.pos(jump, -230 + 640 * u ** .8, 960 - 640 * Math.sin(Math.PI * u * .8))
-            jump.angle = 16 - 34 * u
+            jump.angle = 14 - 26 * u
             k.scale(jump, .85 + .3 * u)
         })
         const near = k.group(p, 'NearWater')
         s.frame(c.surf(near, 1120, 520))
-        this.spray(s, p, 'drop', 30, 120, 1000, SHOT + .1, { vx: 420, vy: 980, life: 1.3, size: 54, spread: .7 })
-        this.spray(s, p, 'coin', 26, 375, 760, 4.1, { vx: 420, vy: 520, life: 1.4, spread: .8 })
-        s.on(.4, () => k.sound('trumpet')); s.on(SHOT, () => k.sound('wave')); s.on(3.9, () => k.sound('trumpet')); s.on(1.5, () => k.sound('spray'))
+        this.spray(s, mist, 'drop', 30, 120, 1000, SHOT + .1, { vx: 420, vy: 980, life: 1.3, size: 54, spread: .7 })
+        this.spray(s, mist, 'coin', 26, 375, 760, 4.1, { vx: 420, vy: 520, life: 1.4, spread: .8 })
+        s.frame(c.lens(p, 4, 120, 900, 14))
+        s.on(SHOT + .12, () => k.jolt(rider, 1.2))
+        s.on(.4, () => k.sound('trumpet')); s.on(SHOT, () => k.sound('wave')); s.on(3.9, () => { k.jolt(rider); k.sound('trumpet') }); s.on(1.5, () => k.sound('spray'))
     }
 
     // Ton clears two gaps in the skyline, then fires until the tank bursts.
@@ -283,9 +320,10 @@ export class Story {
             roofs.active = t < SHOT + .05
             blocks.forEach((n, i) => k.pos(n, 330 + i * 1120 - 1060 * t, 1000 + [0, -70, 30][i]))
         })
-        this.runner(s, p, 'pose-ton-run', 470, 1045, t => ({ on: t < SHOT, x: -180 + 500 * out(t / .7) + 640 * smooth((t - 2.15) / .45),
-            up: 210 * air(t) + 28 + 72 * smooth((t - .5) / .35) - 100 * smooth((t - 1.5) / .35), tilt: -12 * air(t), dry: air(t) > .05 }))
-        land.forEach(at => { s.on(at - .6, () => k.sound('rush')); s.on(at, () => k.sound('medal')) })
+        const racer = this.runner(s, p, 'pose-ton-run', 540, 1045, t => ({ on: t < SHOT, x: -180 + 500 * out(t / .7) + 640 * smooth((t - 2.15) / .45),
+            up: 210 * air(t) + 28 + 72 * smooth((t - .5) / .35) - 100 * smooth((t - 1.5) / .35), dry: air(t) > .05 }))
+        // Each landing shakes him, not the picture, and wets the roof.
+        land.forEach((at, i) => { s.on(at - .6, () => { k.act(racer, 'vault'); k.sound('rush') }); s.on(at, () => { k.act(racer, 'run'); k.jolt(racer, 1.2); k.sound('medal') }); s.frame(c.crown(p, 330, 1030 - 72 * (1 - i), 230, at)) })
         const shot = k.group(p, 'TankShot')
         s.frame(t => { shot.active = t >= SHOT })
         k.img(shot, 'roof', 375, 985, 1080, 410)
@@ -293,12 +331,15 @@ export class Story {
         const glow = k.radiance(tank, 0, -170, 460, 460, '#ffbe3a')
         const body = k.still(tank, 'tank', 0, -170, 350)
         const hits = [3.2, 3.7, 4.2, 4.6]
+        const gunner = c.pose(shot, 'pose-ton-act', 190, 760, 500, SHOT, { hop: 5, beat: 2.4, tilt: 1.2, dx: -340, dy: 0 })
         hits.forEach((at, i) => {
             const y = 760 + [40, -50, 70, 0][i]
             s.frame(c.ring(shot, 520, y, 130, at + .22, .45, '#d6fbff'))
             this.spray(s, shot, 'drop', 12, 485, y, at + .1, { vx: 260, vy: 460, life: .8, size: 46, seed: i * 9 })
             this.spray(s, shot, 'coin', 6 + 3 * i, 575, 700, at + .24, { vx: 260, vy: 620, life: 1, seed: i * 12, size: 44 })
-            s.on(at, () => k.sound('spray')); s.on(at + .22, () => { k.sound('stop' + (i + 1)); k.sound('coin', i / 3) })
+            // Every shot kicks his arms and leaves the blaster as a real stream.
+            s.frame(c.jet(shot, () => k.spot(gunner.node, 'propN', 225, -67), 505, y, 26, at, .24))
+            s.on(at, () => { k.act(gunner.node, 'fire'); k.sound('spray') }); s.on(at + .22, () => { k.sound('stop' + (i + 1)); k.sound('coin', i / 3) })
         })
         s.frame(t => {
             const last = hits.filter(at => t > at + .22).length, u = t - (hits[last - 1] ?? 99) - .22
@@ -306,7 +347,9 @@ export class Story {
             k.scale(body, 1 + .045 * last + (u > 0 ? .1 * Math.exp(-u * 9) : 0), 1 + .02 * last - (u > 0 ? .08 * Math.exp(-u * 9) : 0))
             k.alpha(glow, 42 * last)
         })
-        s.frame(c.pose(shot, 'pose-ton-act', 195, 800, 420, SHOT, { hop: 5, beat: 2.4, tilt: 1.2, dx: -340, dy: 0 }).draw)
+        s.frame(gunner.draw)
+        for (const [x, at] of [[470, 4.84], [690, 4.9]]) s.frame(c.geyser(shot, x, 850, 520, at, .9))
+        s.on(4.92, () => k.act(gunner.node, 'star'))
         s.on(HIT - .05, () => k.sound('tank'))
     }
 
@@ -316,14 +359,29 @@ export class Story {
         const street = k.group(p, 'Market'), move = c.band(street, 'market', 950, 1180, 420)
         s.frame(t => { street.active = t < SHOT + .5; k.pos(street, 0, 1000 * smooth((t - SHOT) / .5)); move(760 * t) })
         s.frame(c.rain(p, 'flower', 12, 40, .3))
-        const cart = k.still(p, 'tuktuk', 0, 0, 690, 700)
+        // The riders stand between the roof and the side panel. Ton drives.
+        const wake = k.group(p, 'Wake'), cart = k.group(p, 'TukTuk'), W = 780, H = W * .452
+        k.img(cart, 'cartRoof', 0, -H * .255, W, H * .49)
+        const riders = [k.player(cart, 0, -W * .29, H * .62, 520, 'ride'), k.player(cart, 2, W * .2, H * .6, 470, 'ride'), k.player(cart, 1, -W * .06, H * .5, 450, 'ride')]
+        this.k.cast.prop(riders[1], -1)
+        const tyres = [-.355, .35].map(x => k.img(cart, 'tyre', W * x, H * .47, W * .2, W * .2))
+        k.img(cart, 'cartSide', 0, H * .245, W, H * .51)
+        const party = (t: number) => t > .2 && t < SHOT - .1
+        const inCart = (q: { x: number, y: number }) => ({ x: cart.position.x + q.x, y: q.y - cart.position.y })
+        s.frame(c.trail(wake, () => inCart(k.spot(riders[0], 'propN', -40, -30)), party, -420, -320))
+        s.frame(c.trail(wake, () => inCart(k.spot(riders[2], 'trunk5', 0, 40)), party, -340, -700, 24))
+        // The front wheel meets a puddle, and the whole party gets wet.
+        s.frame(c.crown(p, 560, 1100, 330, 1.1)); s.frame(c.crown(p, 250, 1110, 260, 1.32))
+        s.frame(c.lens(p, 1.25, 160, 980, 14))
+        s.on(1.1, () => { riders.forEach(n => k.jolt(n, 1.3)); k.sound('spray') })
         const loose = k.calm ? [] : [0, 1, 2, 3, 4, 5, 6, 7].map(i => k.img(p, i % 2 ? 'drop' : 'coin', 0, 0, 44, 44))
         s.frame(t => {
             const x = -420 + 800 * out(t / .9) + 900 * smooth((t - 2) / .6)
             cart.active = t < SHOT
             const bump = Math.abs(Math.sin(t * 8))
             k.pos(cart, x, 890 - 12 * bump)
-            cart.angle = 3 * Math.sin(t * 4) + 7 * Math.sin(Math.PI * clamp((t - 1.1) / .6))
+            tyres.forEach(n => { n.angle = -x * .75 - t * 300 })
+            cart.angle = 1.5 * Math.sin(t * 4) + 5 * Math.sin(Math.PI * clamp((t - 1.1) / .6))
             loose.forEach((n, i) => {
                 const f = (t * 1.5 + i / 8) % 1
                 n.active = cart.active
@@ -334,6 +392,7 @@ export class Story {
         s.on(.15, () => k.sound('tuktuk')); s.on(1.4, () => k.sound('trumpet')); s.on(SHOT, () => k.sound('petals'))
         const dais = k.group(p, 'ParadeFloat', 375, 975)
         k.still(dais, 'float', 0, 0, 760, 420)
+        for (const [x, at] of [[60, SHOT + .4], [690, SHOT + .5], [60, 4.75], [690, 4.8]]) s.frame(c.geyser(p, x, 1010, 700, at, 1.2))
         const friends = c.pose(p, 'trio-story', 375, 690, 720, SHOT + .25, { hop: 6, beat: 1.2, tilt: .8, dy: 260 })
         s.frame(t => {
             dais.active = t >= SHOT
@@ -349,6 +408,9 @@ export class Story {
             k.pos(n, 375 + (q - 1) * 250 * (1 - go), (q === 1 ? 1065 : 1010) - 235 * go - 14 * Math.sin(t * 4 + q))
         }))
         ;[0, 1, 2].forEach(q => s.on(3.3 + q * .22, () => k.sound('medal')))
+        for (const [i, tone] of hue.entries()) s.frame(c.ring(p, 375, 830, 420 + 60 * i, 4.72 + .08 * i, .7, tone))
+        s.frame(c.flash(p, 4.7, .3, .25))
+        s.on(4.74, () => { k.act(friends.node, 'star'); k.jolt(friends.node, 1.2) })
         s.on(4.4, () => k.sound('rankup'))
     }
 }
