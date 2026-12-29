@@ -1,6 +1,7 @@
 import {Node,Sprite,Color} from 'cc'
 import {Kit} from './Kit'
 import {PRIZES,WHEEL,BUY_OPTIONS} from './Rules'
+import {Stagecraft,who} from './Stagecraft'
 
 const names = ['MINI','MINOR','MAJOR','GRAND']
 const colors = ['green','blue','violet','red']
@@ -56,7 +57,7 @@ class Sequence {
         const k=this.k
         if(k.calm)return
         const ring=k.radiance(k.root,x,y,size,size,ink[skin],1)
-        const light=k.radiance(k.root,x,y,size*2.2,size*1.94,ink[skin])
+        const light=k.radiance(k.root,x,y,size*1.5,size*1.4,ink[skin])
         const shine=k.radiance(k.root,x,y,size*.69,size*.69,gold,2)
         k.scale(shine,0)
         k.scale(ring,.38)
@@ -65,7 +66,7 @@ class Sequence {
             const spread=out(clip(u/.8))
             k.scale(ring,.38+spread*1.17)
             k.alpha(ring,245*(1-u*u))
-            k.alpha(light,Math.min(195,76+660*u)*clip((1-u)*1.4)**2)
+            k.alpha(light,Math.min(130,50+460*u)*clip((1-u)*1.4)**2)
             k.scale(light,.65+spread*.54)
             k.pos(shine,x+size*.31*spread,y-size*.25*spread)
             shine.angle=82*u
@@ -77,8 +78,8 @@ class Sequence {
     // the corresponding amount or counter exactly once.
     jet(x:number,y:number,X:number,Y:number,label:string,skin:string,arrive:()=>void,time=.54){
         const k=this.k, sparks=k.group(k.root,'Fountain')
-        const trail=seq(k.calm?0:label?9:5,i=>{
-            const width=(label?94:64)-i*7
+        const trail=seq(k.calm?0:label?6:4,i=>{
+            const width=(label?62:46)-i*6
             const pool=k.radiance(sparks,x,y,width,width,ink[skin])
             k.alpha(pool,0)
             if(i%3===0)k.img(pool,'star',0,0,width*.38,width*.38)
@@ -86,8 +87,7 @@ class Sequence {
         })
         const orb=k.group(sparks,'Water jet',x,y)
         k.scale(orb,.48)
-        k.radiance(orb,0,0,188,188,ink[skin])
-        tint(k.img(orb,'ring',0,0,109,109),ink[skin])
+        k.radiance(orb,0,0,112,112,ink[skin])
         if(label){
             k.img(orb,skin,0,0,116,58)
             k.label(orb,label,0,0,31,99,gold)
@@ -99,7 +99,7 @@ class Sequence {
             point(orb,smooth(u))
             trail.forEach((p,j)=>{
                 point(p,smooth(clip(u-(j+1)*.036)))
-                k.alpha(p,(246-18*j)*Math.sin(pi*u))
+                k.alpha(p,(200-22*j)*Math.sin(pi*u))
             })
             k.scale(orb,.48+.64*Math.sin(pi*u))
             if(u===1){
@@ -119,29 +119,67 @@ class Sequence {
     }
 }
 
+// Full-body actors stand in for the waist-up rigs wherever nothing hides the
+// lower half. A cue plays the host's own power, a cheer or a longer party.
+const power=['pour','spray','fire'],waiting=['offer','idle','aim']
+type Host={play:(motion:string)=>void}
+
 export class Bonuses {
-    constructor(private k:Kit){}
-    private sky(s:Sequence,i:number){
-        const k=this.k,bg=k.group(k.root,'Festival sky')
-        k.rect(bg,375,667,750,1334,['#580927','#051663','#003946'][i],0,158)
-        const halo=k.radiance(bg,375,247,780,760,ink[skins[i]])
-        k.alpha(halo,160)
-        const pool=k.radiance(bg,375,994,1080,1040,ink[skins[i]])
-        k.alpha(pool,86)
-        const dawn=k.radiance(bg,375,300,472,520,'#ffcc48')
-        k.alpha(dawn,135)
-        const rays=k.radiance(bg,375,290,1028,1028,'#fff491',3)
-        k.alpha(rays,125)
-        const ring=k.radiance(bg,375,253,524,524,tierInk[[3,1,0][i]],1)
-        k.alpha(ring,145)
-        k.img(bg,'splash',375,1140,750,400)
-        const sparks=seq(k.calm?4:18,j=>k.img(bg,j%4?'star':'flower',0,0,j%4?26:57,j%4?26:53))
+    private craft:Stagecraft
+    private hosts=new WeakMap<Node,Host>()
+    constructor(private k:Kit){this.craft=new Stagecraft(k)}
+    private act(n:Node,motion:string){this.hosts.get(n)?.play(motion)}
+    // The feet stay on one line. Every squash and hop works from there.
+    private stand(s:Sequence,parent:Node,i:number,x:number,foot:number,size:number){
+        const k=this.k,node=k.player(parent,i,x,foot-size*.03,size*.93,waiting[i])
+        let rest=0,idle=4
+        this.hosts.set(node,{play:motion=>{
+            if(k.calm)return
+            const party=motion==='Celebrate'||motion==='Jackpot'
+            if(party){k.program(node,motion==='Jackpot'?[['star',1.3],['jump',1.12]]:[['dance',9]]);rest=s.t+2.6}
+            else {
+                if(rest)k.act(node,waiting[i])
+                rest=0
+                k.act(node,/Cast|Boost|Refill|Draw/.test(motion)?power[i]:motion==='Triumph'?'star':motion==='Cheer'?'wave':motion==='Catch'?'hop':'wow')
+            }
+            idle=s.t+5.5
+            this.cheer(s,node,motion,i,x,foot,size)
+        }})
         k.tick(()=>{
             if(!s.open||k.calm)return
-            k.scale(ring,1+.04*Math.sin(s.t*2))
-            rays.angle=6*s.t
-            k.alpha(halo,151+36*Math.sin(s.t*2.3))
-            k.alpha(pool,94+26*Math.cos(s.t*1.83))
+            if(rest&&s.t>rest){rest=0;k.act(node,waiting[i])}
+            // A quiet host greets the player now and then.
+            if(!rest&&s.t>idle){idle=s.t+6.5;k.act(node,['wai','wave','wave'][i])}
+        })
+        return node
+    }
+    // What the host throws tells the moment: coins for a win, water for a shot,
+    // petals from Mali. It flies up behind the host, never across a face.
+    private cheer(s:Sequence,node:Node,motion:string,i:number,x:number,foot:number,size:number){
+        const k=this.k,win=/Triumph|Celebrate|Jackpot/.test(motion)
+        if(k.calm||!win&&!/Cast|Boost|Refill|Cheer/.test(motion))return
+        const layer=k.group(node.parent!,'HostSplash')
+        layer.setSiblingIndex(node.getSiblingIndex())
+        const f=this.craft.fountain(layer,win?'coin':i===0?'flower':'drop',win?16:11,x,foot-size*.45,{vx:size*1.15,vy:size*2.3,life:1,spread:.25,size:size*.15,seed:s.t*10})
+        // The host's own water: from the bowl, the trunk or the blaster itself.
+        const shot=/Cast|Boost|Refill/.test(motion),front=k.group(node.parent!,'HostWater')
+        // It flies behind everyone, so it never lands on a neighbour's face.
+        front.setSiblingIndex(node.parent!.children.findIndex(n=>this.hosts.has(n)))
+        const from=()=>i===0?k.spot(node,'propN',40,-50):i===1?k.spot(node,'trunk5',0,40):k.spot(node,'propN',225,-67)
+        const jet=shot?this.craft.jet(front,from,x+size*1.02,foot-size*(i===1?.62:.3),size*(i===2?.08:.3),i===2?.03:.3,.34,size/500):()=>{}
+        const ring=this.craft.ring(layer,x,foot-size*.45,size*.85,0,.55,ink[skins[i]])
+        f.launch(0)
+        s.run(0,1.3,u=>{f.draw(u*1.3);ring(u*1.3);jet(u*1.3);if(u===1){k.remove(layer);k.remove(front)}})
+    }
+    private sky(s:Sequence,i:number){
+        const k=this.k,bg=k.group(k.root,'Festival sky')
+        k.img(bg,'scene'+i,375,667,750,1334)
+        k.rect(bg,375,667,750,1334,['#580927','#051663','#003946'][i],0,120)
+        k.alpha(k.radiance(bg,375,260,620,560,'#ffd98a'),80)
+        k.img(bg,'splash',375,1140,750,400)
+        const sparks=seq(k.calm?4:10,j=>k.img(bg,j%4?'star':'flower',0,0,j%4?26:57,j%4?26:53))
+        k.tick(()=>{
+            if(!s.open||k.calm)return
             sparks.forEach((n,j)=>{
                 const u=(s.t*(.09+j%3*.021)+j*.32)%1
                 k.pos(n,(j*163)%742+15*Math.sin(j+u*6),1348-1320*u)
@@ -160,16 +198,16 @@ export class Bonuses {
         let selection=-1,locked=false
         const s=new Sequence(k,cancel)
         this.sky(s,1)
-        this.title(root,'BUY BONUS',375,78,84,545)
         const line=k.group(root,'Offers'),check=k.group(root,'Review purchase')
         const stars:Node[]=[]
+        // The three stand knee-deep in the gold bank.
         for(const i of [0,2,1]){
-            const hero=k.actor(root,i,375+(i-1)*208,i===1?300:317,i===1?299:253,'Invite')
+            const hero=this.stand(s,root,i,375+(i-1)*222,i===1?372:392,i===1?270:250)
             stars[i]=hero
             s.enter(hero,.075*i)
         }
-        // The illustrations are busts. Hide the cut edges with the same
-        // continuous gold bank on both the offer and confirmation screens.
+        // Chang's water arches behind the title, never over it.
+        this.title(root,'BUY BONUS',375,78,84,545)
         k.img(root,'goldBank',375,393,750,132)
         k.rect(root,375,458,750,11,'#7f3405',4)
         k.rect(root,375,454,750,6,'#ffda49',3)
@@ -177,6 +215,13 @@ export class Bonuses {
         const glints=seq(5,j=>k.img(root,'star',64+j*156,399+21*Math.sin(j*.9),51,51))
         k.tick(()=>{
             if(!k.calm&&s.open)glints.forEach((n,i)=>k.scale(n,.13+.76*Math.max(0,Math.sin(s.t*3-i*1.68))))
+        })
+        // While the player decides, the three take turns showing off their power.
+        let turn=0
+        k.tick(()=>{
+            if(k.calm||!s.open||s.t<1.4+turn*1.9)return
+            this.act(stars[[1,0,2][turn%3]],turn%2?'Boost':'Cast')
+            turn++
         })
         // Cards overlap the lower robe edge so the cast stands behind them.
         line.setSiblingIndex(root.children.length-1)
@@ -214,7 +259,7 @@ export class Bonuses {
             check.active=true
             k.text(choice,choices[i])
             ;[credit,cost,credit-cost].forEach((v,j)=>k.text(values[j],(j===1?'- ':'')+k.fmt(v)))
-            stars.forEach(n=>k.pose(n,i?'Cheer':'Ready'))
+            stars.forEach(n=>this.act(n,i?'Cheer':'Ready'))
             s.flash(375,430,i?'orange':'blue',184)
             k.sound('bubble')
             k.alpha(check,0);s.run(0,.21,t=>k.alpha(check,t*255))
@@ -259,7 +304,9 @@ export class Bonuses {
         this.title(k.root,['PICK BONUS','FREE GAMES','HOLD & SPIN'][n],375,70,57,419)
         k.label(k.root,practice?'PRACTICE':'BONUS',85,68,25,143,ice)
         k.button(k.root,'bonusSkip','SHOW TOTAL',659,68,160,73,()=>s.finish(),'navy',23)
-        const actor=k.actor(k.root,n,375,300,333,'Invite')
+        // A festival float carries the host above the board.
+        k.still(k.root,'float',375,412,440)
+        const actor=this.stand(s,k.root,n,375,397,268)
         s.enter(actor)
         if(n===0)this.pick(s,plan,actor)
         if(n===1)this.wheel(s,plan,actor)
@@ -292,8 +339,8 @@ export class Bonuses {
         const hint=k.label(root,'MATCH 3 TO WIN',375,603,34,455,gold)
         const foot=k.label(root,'Choose a water bowl',375,1227,43,655)
         let cursor=0,busy=false
-        k.pose(actor,'Draw')
-        s.wait(.28,()=>{k.pose(actor,'Cast');k.sound('spray')})
+        this.act(actor,'Draw')
+        s.wait(.28,()=>{this.act(actor,'Cast');k.sound('spray')})
         const bowls=seq(12,i=>{
             const x=122+169*(i%4),y=737+169*Math.floor(i/4)
             const node=k.group(root,'pick'+i,x,y,162,161)
@@ -334,14 +381,14 @@ export class Bonuses {
             if(muted)k.alpha(node,120)
             s.run(0,.16,u=>k.scale(node,.02+.98*out(u),1))
         }
-        function choose(i:number){
+        const choose=(i:number)=>{
             if(busy||!s.open||picked.has(i)||s.t<bowls[i].delay+.31)return
             busy=true
             const p=plan.reveals[cursor++],{node,x,y}=bowls[i]
             picked.set(i,p)
             const count=++seen[p],target=prizes[p]
             k.sound('bowl')
-            k.pose(actor,['','Catch','Draw','Boost'][count])
+            this.act(actor,['','Catch','Draw','Boost'][count])
             s.run(0,.19,u=>k.scale(node,1-.98*u*u,1))
             s.wait(.19,()=>{
                 reveal(i,p)
@@ -352,15 +399,15 @@ export class Bonuses {
                     target.aura.active=count>=2
                     s.flash(114+p*174+(count-2)*33,535,colors[p],80)
                     s.pulse(target.tile)
-                    k.sound(count===3?'impact':'coin')
+                    k.sound(count===3?'win':'coin',count/3)
                     if(count<3){
                         busy=false
-                        if(count===2)k.pose(actor,'Cheer')
+                        if(count===2)this.act(actor,'Cheer')
                         k.text(foot,seen.includes(2)?'Find the third match':'Pick another bowl')
                         return
                     }
                     complete=true
-                    k.pose(actor,p>=2?'Jackpot':'Triumph')
+                    this.act(actor,p>=2?'Jackpot':'Triumph')
                     k.burst('Bloom',114+p*174,493)
                     k.text(hint,'THREE MATCHES!')
                     k.text(foot,names[p]+'  '+k.fmt(plan.total))
@@ -384,53 +431,48 @@ export class Bonuses {
         const k=this.k
         const panel=k.group(k.root,'Wheel')
         const spin=k.group(panel,'wheelSpin',375,855,625,625)
-        const wheelLight=k.radiance(spin,0,0,957,962,'#57ebff')
-        const corona=k.radiance(spin,0,0,886,886,gold,1)
-        k.alpha(corona,149)
         const disc=k.group(spin,'Wheel rotor')
-        k.img(disc,'wheel',0,0,660,660)
+        k.img(disc,'wheel',0,0,640,640)
+        // Every number is part of its sector and turns with it.
         const faces=WHEEL.map((n,i)=>{
             const a=i*pi/6
-            return k.label(disc,String(n),208*Math.sin(a),-208*Math.cos(a),56,95,pale,'#490943',4)
+            const face=k.label(disc,String(n),214*Math.sin(a),-214*Math.cos(a),n===20?68:60,110,n===20?'#fffbe0':pale,n===20?'#8a3a00':'#3a0626',5)
+            face.angle=-i*30
+            return face
         })
-        const lamps=seq(24,i=>k.img(spin,'star',303*Math.sin(i*pi/12),-303*Math.cos(i*pi/12),41,41))
-        const lockLight=k.radiance(spin,0,-220,190,247,'#ffd742')
-        k.alpha(lockLight,89)
-        const hub=k.label(spin,'SPIN',0,0,64,157,gold,'#870620',5)
+        const lamps=seq(12,i=>k.radiance(spin,298*Math.sin((i+.5)*pi/6),-298*Math.cos((i+.5)*pi/6),62,62,'#fff0b0'))
+        const lockLight=k.radiance(spin,0,-214,200,230,'#ffd742')
+        k.alpha(lockLight,0)
+        k.img(spin,'hub',0,0,190,190)
+        const hub=k.label(spin,'SPIN',0,0,56,140,gold,'#7a0620',5)
         k.img(panel,'red',375,487,513,80)
         const hint=k.label(panel,'SPIN FOR FREE GAMES',375,485,36,470)
-        k.img(panel,'star',375,555,104,104)
-        const pointer=k.group(panel,'Ruby pointer',375,559)
-        k.rect(pointer,0,0,42,42,'#ffca2a',5)
-        k.rect(pointer,0,0,31,31,'#fa1847',4)
-        pointer.angle=45
-        k.label(panel,'Tap the wheel to spin',375,1241,39,690)
+        k.img(panel,'needle',375,560,72,92)
+        const prompt=k.group(panel,'Prompt',375,1246)
+        k.img(prompt,'navy',0,0,470,72)
+        k.label(prompt,'TAP THE WHEEL TO SPIN',0,-1,32,420,gold)
         s.enter(spin,0,.79)
-        s.wait(.34,()=>{if(!started){k.pose(actor,'Cast');k.sound('rush')}})
+        s.wait(.34,()=>{if(!started){this.act(actor,'Cast');k.sound('rush')}})
         s.wait(.69,()=>{if(!started)s.flash(375,565,'orange',146)})
         let started=false,settled=false,last=-1
         k.tick(()=>{
             if(!s.open||settled)return
             if(k.calm)return
-            k.alpha(wheelLight,176+43*Math.sin(s.t*2.3))
-            k.alpha(corona,136+64*Math.cos(s.t*2.3))
-            const hot=Math.floor(s.t*(started?20:8))%12
+            const beat=Math.floor(s.t*(started?5:2.6))
             lamps.forEach((n,i)=>{
-                const offset=(hot-i+24)%12
-                k.alpha(n,offset<4?255-offset*54:51)
-                k.scale(n,offset<4?1.38-offset*.18:.73)
+                k.alpha(n,(i+beat)%2?210:40)
             })
         })
         k.hit(spin,()=>{
             if(started||s.t<.25||!s.open)return
             started=true
+            k.remove(prompt)
             k.sound('wheel')
-            k.pose(actor,'Cast')
+            this.act(actor,'Cast')
             const distance=(k.calm?360:1440)-plan.sector*30
             s.run(0,2.78,u=>{
                 const degrees=distance*out(u)
                 disc.angle=-degrees
-                faces.forEach(n=>{n.angle=degrees})
                 const index=Math.round(degrees/30)
                 if(last!==index){
                     last=index
@@ -439,20 +481,20 @@ export class Bonuses {
                     if(u>.59)s.flash(375,563,'orange',76)
                 }
             })
-            s.wait(2.05,()=>k.pose(actor,'Draw'))
+            s.wait(2.05,()=>this.act(actor,'Draw'))
             s.wait(2.78,()=>{
                 settled=true
-                k.alpha(lockLight,151)
-                k.pose(actor,plan.turns.length>=15?'Triumph':'Boost')
+                k.alpha(lockLight,170)
+                this.act(actor,plan.turns.length>=15?'Triumph':'Boost')
                 k.text(hint,plan.turns.length+' FREE GAMES!')
                 k.text(hub,String(plan.turns.length))
                 s.pulse(faces[plan.sector]);s.pulse(hub)
-                k.sound('impact')
+                k.sound('win')
                 s.flash(375,645,'orange',174)
                 k.fx(375,635,'water',26)
                 k.burst('Launch',375,855)
-                lamps.forEach((n,i)=>k.alpha(n,i<3||i>21?255:38))
-                s.wait(.68,()=>{k.pose(actor,'Cast');k.sound('spray');k.burst('Wave',375,722)})
+                lamps.forEach(n=>k.alpha(n,200))
+                s.wait(.68,()=>{this.act(actor,'Cast');k.sound('spray');k.fx(375,855,'water',26)})
                 s.run(.91,.45,u=>k.scale(spin,1-.99*smooth(u)))
                 s.wait(1.4,()=>{
                     k.remove(panel)
@@ -479,14 +521,19 @@ export class Bonuses {
             k.text(msg,'CONNECT BUBBLES FROM REEL 2')
             k.text(left,(plan.turns.length-n)+' / '+plan.turns.length)
             k.text(gainLabel,'')
-            k.pose(actor,turn.stacked?'Cast':'Ready')
+            this.act(actor,turn.stacked?'Cast':'Ready')
             k.sound('spin')
             const board=k.group(root,'High tide '+rows)
-            const h=Math.min(142,552/rows),height=h*rows,base=rows===3?1045:1101
+            const h=Math.min(142,552/rows),height=h*rows,base=rows===3?1070:1082
             const route:Array<{x:number,y:number,v:number,node:Node}>=[]
             const rise=turn.stacked?.53:0,stop=.52+rise
-            const frame=k.img(board,'frame',375,base-height/2,714,height+31)
-            const window=k.mask(board,375,base-height/2,685,height)
+            // The metal edge keeps one thickness at every height, and the
+            // window stops at its inner side so no symbol crosses it.
+            const frame=k.framed(board,375,base-height/2,750,height+52)
+            const window=k.mask(board,375,base-height/2,692,height)
+            // Moving and landed symbols share one size per board.
+            const size=Math.min(112,h*.86)
+            const glyph=(parent:Node,key:string,y:number)=>k.img(parent,key,0,y,size*1.097,size)
             const sea=k.group(window,'Tide',0,height/2)
             // Keep coins and the elephant round as the water rises. Change
             // the visible window, never the aspect ratio of the artwork.
@@ -495,7 +542,7 @@ export class Bonuses {
                     const first=rows>6?6/rows:1
                     const initial=Math.min(1,398/height)
                     const q=initial+(first-initial)*smooth(clip(u/(rows>6?.61:1)))+(1-first)*smooth(clip((u-.63)/.37))
-                    k.pos(frame,375,base-height*q/2);k.scale(frame,1,q)
+                    k.pos(frame,375,base-height*q/2);k.reframe(frame,750,height*q+52)
                     k.pos(window,375,base-height*q/2);k.scale(window,1,q)
                     k.scale(sea,1,1/q)
                 }
@@ -517,8 +564,7 @@ export class Bonuses {
                     seq(turn.drops,j=>k.img(large,'bubble',35*(j-(turn.drops-1)/2),118,35,35))
                     s.wait(.52,()=>{
                         k.sound('spray')
-                        k.pose(actor,'Boost')
-                        k.burst('Wave',375,720)?.setSiblingIndex(caption.getSiblingIndex())
+                        this.act(actor,'Boost')
                         k.fx(x,base-height/2,'water',12)
                         s.flash(x,base-height/2-50,'blue',162)
                     })
@@ -529,14 +575,12 @@ export class Bonuses {
                 const icons=['duck','K','flower','Q','ball','A','glasses','J']
                 const passing=k.group(column,'Passing symbols')
                 const rolling=seq(rows,r=>{
-                    const size=Math.min(118,h*.92)
-                    return k.img(passing,icons[(r+3*c+n)%icons.length],0,(r+.5)*h,size*1.08,size)
+                    return glyph(passing,icons[(r+3*c+n)%icons.length],(r+.5)*h)
                 })
                 k.pos(column,x-375,-height)
                 turn.columns[c].forEach((v:any,r:number)=>{
                     const y=-(rows-r-.5)*h
                     const slot=k.group(column,'Cell '+r,0,y)
-                    const size=Math.min(119,h*.91)
                     const hit=turn.hits[c][r],way=turn.waysCells.includes(r*5+c)
                     if(hit||way){
                         const aura=k.radiance(slot,0,0,186,h*1.61,hit?ink.violet:ink.orange)
@@ -548,7 +592,9 @@ export class Bonuses {
                         k.img(slot,'bubble',0,0,size,size)
                         if(tier>=0)k.label(slot,names[tier],0,-size*.15,Math.min(23,size*.23),size,tierInk[tier])
                         k.label(slot,String(v),0,tier>=0?size*.13:0,Math.min(41,size*.36),size,gold)
-                    }else rolling.push(k.img(slot,v,0,0,size*1.08,size*.98))
+                    }else{
+                        rolling.push(glyph(slot,v,0))
+                    }
                     if(hit||way){
                         const credit=hit?v:!paidWays?turn.waysGain:0
                         if(way)paidWays=true
@@ -565,7 +611,7 @@ export class Bonuses {
                     rolling.forEach(icon=>k.streak(icon,.87*Math.sin(pi*u)))
                     if(u===1)k.remove(passing)
                 })
-                s.wait(stop+wait,()=>k.sound('stop'+(c+1)))
+                s.wait(stop+wait-.04,()=>k.sound('stop'+(c+1)))
             }
             s.wait(.34,()=>k.text(left,plan.turns.length-n-1+' / '+plan.turns.length))
             s.wait(stop+.53,()=>{
@@ -574,8 +620,8 @@ export class Bonuses {
                 const detail=[waysGain?'WAYS +'+k.fmt(waysGain):'',bubbles?'BUBBLES +'+k.fmt(bubbles):''].filter(Boolean)
                 k.text(msg,detail.join('  /  ')||'NO CHAIN THIS TIME')
                 if(!gain){s.wait(.42,()=>{k.remove(board);next(n+1)});return}
-                k.pose(actor,gain>=360?'Jackpot':gain>=90?'Celebrate':gain>=9?'Cheer':'Catch')
-                k.sound(gain>=45?'impact':'bubble')
+                this.act(actor,gain>=360?'Jackpot':gain>=90?'Celebrate':gain>=9?'Cheer':'Catch')
+                k.sound(gain>=45?'rankup':'medal')
                 k.text(gainLabel,'+'+k.fmt(gain))
                 s.enter(gainLabel,0,.26)
                 const span=Math.min(.82,(route.length-1)*.089)
@@ -586,7 +632,7 @@ export class Bonuses {
                         if(piece.v){
                             shown=add([shown,piece.v])
                             k.text(total,k.fmt(shown))
-                            k.sound(piece.v>=45?'coin':'bubble')
+                            k.sound('coin',(j+1)/route.length)
                         }
                     })
                 }))
@@ -598,7 +644,7 @@ export class Bonuses {
                     if(gain>=45){
                         k.fx(157,1245,'coin',gain>=135?13:6)
                         k.fx(593,1245,'coin',gain>=135?13:6)
-                        k.sound('cash')
+                        k.sound('pour')
                     }
                 })
                 s.wait(span+(gain>=45?1.43:1.15),()=>{k.remove(board);next(n+1)})
@@ -613,12 +659,12 @@ export class Bonuses {
         const splash=k.group(k.root,'powerContinue',375,667,750,1334)
         const actors:Node[]=[]
         const trio=plan.powers.length===3
-        k.radiance(splash,0,-210,878,888,'#ffc765')
-        for(const i of (trio?[0,2,1]:[leader])){
-            const actor=k.actor(splash,i,trio?(i-1)*210:0,trio&&i!==1?-134:-200,trio?(i===1?380:300):500,'Cast')
-            actors[i]=actor
-            s.enter(actor,i*.065,.49)
-        }
+        const jets=[[-338,.3],[338,.38]].map(([x,at])=>this.craft.geyser(splash,x,60,640,at,1.6))
+        const glass=this.craft.lens(k.group(splash,'Glass',-375,-667),.5,150,640,14)
+        const cast=k.still(splash,trio?'trio-mega':'pose-'+who[leader]+'-big',0,-318,720,560)
+        s.enter(cast,0,.49)
+        s.wait(.34,()=>k.jolt(cast,1.3))
+        s.run(0,2.4,u=>{jets.forEach(draw=>draw(u*2.4));glass(u*2.4)})
         k.img(splash,skins[leader],0,10,628,106)
         k.label(splash,trio?'ALL THREE POWERS':'POWER REVEALED',0,8,52,577)
         const title=trio?'SPLASH TRIO':['MULTIPLIER','EXTRA BOARDS','5 RESPINS'][leader]
@@ -638,10 +684,8 @@ export class Bonuses {
             const yy=[0,220,175,101][count],ww=[0,330,276,164][count]
             plan.powers.forEach((p:number)=>{
                 const x=trio?136+p*239:375
-                const light=k.radiance(k.root,x,yy,ww*1.97,ww*1.93,ink[skins[p]])
-                k.alpha(light,159)
-                if(!k.calm)k.tick(()=>{if(s.open)k.alpha(light,158+54*Math.sin(s.t*2.41+p))})
-                actors[p]=k.actor(k.root,p,x,yy,ww,'Cast')
+                const foot=yy+ww*.54-24
+                actors[p]=this.stand(s,k.root,p,x,foot,Math.min(foot-22,ww*1.12))
                 s.enter(actors[p],.07*p,.46)
                 const name=['x2 / x3 / x4',count+' BOARD'+(count===1?'':'S'),'5 RESPINS'][p]
                 k.img(k.root,skins[p],x,yy+ww*.54,Math.max(228,ww),65)
@@ -651,10 +695,8 @@ export class Bonuses {
         }
         s.wait(.69,()=>{
             if(!playing){
-                actors.forEach(a=>k.pose(a,'Invite'))
                 k.sound('impact')
-                k.fx(88,785,'water',14);k.fx(662,785,'water',14)
-                k.burst('Wave',375,667)
+                k.fx(70,1010,'water',16);k.fx(680,1010,'water',16)
             }
         })
         k.hit(splash,start)
@@ -668,13 +710,13 @@ export class Bonuses {
         const data:any[]=paid?plan.boards:[plan]
         const count=data.length,solo=count===1,max=paid?plan.maxSpins:3
         const lead=paid?(plan.powers.includes(1)?1:plan.powers[0]):2
-        const act=(p:number,m:string)=>k.pose(actors[p]||actors[lead],m)
+        const act=(p:number,m:string)=>this.act(actors[p]||actors[lead],m)
         const source=(p:number)=>paid&&plan.powers.length===3?136+239*p:375
         const originY=paid?[0,318,247,148][count]:357
         const w=solo?137:110,h=[0,136,97,81][count]
         const dim=Math.min(w,h)*.98
         let round=0,busy=true,auto=false,ever=false,ending=false
-        k.alpha(k.radiance(root,177,1181,476,214,'#ffb531'),152)
+        k.alpha(k.radiance(root,177,1181,430,190,'#ffb531'),90)
         k.img(root,'navy',177,1181,309,122)
         const sum=k.label(root,'0.00',177,1201,44,254,gold)
         k.label(root,'TOTAL WIN',177,1154,26,242,ice)
@@ -701,7 +743,7 @@ export class Bonuses {
             const line=k.group(root,'Board '+(i+1),375,y)
             const areaH=h*3+24
             const sx=solo?0:-277,sy=solo?-293:0
-            k.alpha(k.radiance(line,0,0,1150,areaH*1.69,ink[skin]),180)
+            k.alpha(k.radiance(line,0,0,1000,areaH*1.4,ink[skin]),90)
             k.rect(line,0,0,712,areaH,'#733507',24)
             k.rect(line,0,-1,706,areaH-6,'#ffe579',22)
             k.rect(line,0,0,696,areaH-15,['#09175b','#391064','#073d42'][paid?i:2],18)
@@ -812,12 +854,12 @@ export class Bonuses {
             const occupied=boards.flatMap(b=>b.slots.filter(v=>v.coin))
             occupied.forEach((slot,j)=>s.wait(1.04*j/occupied.length,()=>{
                 k.alpha(slot.coin,150)
-                s.jet(slot.x,slot.y,177,1207,'','orange',()=>{if(j%3===0)k.sound('coin')},.49)
+                s.jet(slot.x,slot.y,177,1207,'','orange',()=>{if(j%2===0)k.sound('coin',j/occupied.length)},.49)
             }))
             s.wait(1.63,()=>{
                 k.text(sum,k.fmt(plan.total))
                 s.flash(177,1200,'orange',180)
-                k.sound('cash')
+                k.sound('win')
                 s.pulse(sum)
                 k.fx(177,1200,'coin',15)
             })
@@ -879,7 +921,7 @@ export class Bonuses {
                     update(b)
                     if(b.result.grand){
                         act(lead,'Jackpot')
-                        k.sound('impact')
+                        k.sound('jackpot')
                         k.burst('Launch',375,b.y)
                         k.fx(375,b.y,'coin',28)
                         k.text(b.status,'GRAND!')
@@ -926,7 +968,7 @@ export class Bonuses {
                     })
                 })
             }
-            seq(5,c=>s.wait(seconds+.10*c,()=>k.sound('stop'+(c+1))))
+            seq(5,c=>s.wait(seconds+.10*c-.03,()=>k.sound('stop'+(c+1))))
             s.wait(seconds+.54,afterStop)
         }
         k.alpha(go,138)

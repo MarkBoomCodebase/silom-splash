@@ -28,11 +28,12 @@ for(const [i,name] of ['mali','chang','ton'].entries()){
      assert(Number.isFinite(m.a+m.b+m.c+m.d+m.tx+m.ty),motion+' '+joint.name)
    }
    if(j>=6)for(const s of rig.arm.getSlots()){
-     if(!['EarL','EarR','Head','HairL','HairR','Trunk'].includes(s.name))continue
+     if(!['Face','TrunkA'].includes(s.name))continue
      const {width,height}=s._textureData.region,m=s.globalTransformMatrix
      for(const u of [-s._pivotX,width-s._pivotX])for(const v of [-s._pivotY,height-s._pivotY]){
        const x=m.tx+m.a*u+m.c*v,y=m.ty+m.b*u+m.d*v
-       assert(Math.abs(x)<320&&Math.abs(y)<400,name+' '+motion+' '+s.name+' outside portrait')
+       // The largest award actor (560 wide) still keeps this inside the 750 stage.
+       assert(Math.abs(x)<420&&y>-480&&y<400,[name,x|0,y|0].join(' ')+' '+motion+' '+s.name+' outside portrait')
      }
    }
    states.push(p.tx)

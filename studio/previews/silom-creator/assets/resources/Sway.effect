@@ -1,0 +1,58 @@
+CCEffect %{
+  techniques:
+  - passes:
+    - vert: sway-vs:vert
+      frag: sway-fs:frag
+      depthStencilState: { depthTest: false, depthWrite: false }
+      blendState:
+        targets:
+        - blend: true
+          blendSrc: src_alpha
+          blendDst: one_minus_src_alpha
+          blendDstAlpha: one_minus_src_alpha
+      rasterizerState: { cullMode: none }
+}%
+
+CCProgram sway-vs %{
+  precision highp float;
+  #include <builtin/uniforms/cc-global>
+  in vec3 a_position;
+  in vec4 a_color;
+  in vec2 a_texCoord;
+  out vec4 v_sway;
+  out vec4 v_tint;
+  vec4 vert () {
+    v_sway = vec4(a_texCoord, cc_time.x, 0.0);
+    v_tint = a_color;
+    return cc_matViewProj * vec4(a_position, 1.0);
+  }
+}%
+
+CCProgram sway-fs %{
+  precision highp float;
+  in vec4 v_sway;
+  in vec4 v_tint;
+  #pragma builtin(local)
+  layout(set = 2, binding = 12) uniform sampler2D cc_spriteTexture;
+
+  // Cloth, hair and limbs drift more the further they are from the chest.
+  // The face stays close to the painted original. The sprite is never
+  // atlased, so its coordinates cover the whole picture.
+  vec4 frag () {
+    vec2 p = v_sway.xy - vec2(.5, .42);
+    float t = v_sway.z;
+    float reach = smoothstep(.10, .55, length(p));
+    vec2 bend = vec2(
+      sin(t*2.3 + v_sway.y*7.0)*.0135 + sin(t*3.7 + v_sway.y*13.0)*.0045,
+      sin(t*2.9 + v_sway.x*8.0)*.0105) * reach;
+    // Hold the picture's own border still, so a hand or a drop is never cut.
+    vec2 rim = min(v_sway.xy, 1.0 - v_sway.xy);
+    bend *= smoothstep(0.0, .06, min(rim.x, rim.y));
+    // Breathing: a slow swell around the chest.
+    p *= 1.0 - .009*sin(t*2.6);
+    vec2 uv = p + vec2(.5, .42) + bend;
+    vec4 c = texture(cc_spriteTexture, uv);
+    c.a *= step(0.0, uv.x)*step(uv.x, 1.0)*step(0.0, uv.y)*step(uv.y, 1.0);
+    return c * v_tint;
+  }
+}%

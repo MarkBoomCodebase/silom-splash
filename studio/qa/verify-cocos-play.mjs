@@ -1,20 +1,21 @@
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import {evaluateWays,cents} from '../previews/silom/Rules.mjs'
-const latest=process.argv[2]==='ebb87ffb'
-const place=new URL('../briefs/native-audit/'+(latest?'ebb87ffb-runs/':''),import.meta.url)
+// Check one played set of 1,000 rounds: node studio/qa/verify-cocos-play.mjs <version> [clips]
+// The set is read from studio/briefs/native-audit/<version>-runs.
+const [version,clips='60']=process.argv.slice(2)
+if(!version)throw Error('Name the version that was played')
+const place=new URL('../briefs/native-audit/'+version+'-runs/',import.meta.url)
 const csv=['global_round,batch,batch_round,cost,base,pick_bonus,free_games,hold_and_spin,bonus_total,payout,credit_after,elapsed_ms,frames,ways,reel_1,reel_2,reel_3,reel_4,reel_5']
 const results={rounds:0,wins:0,atLeastStake:0,stake:0,payout:0,base:0,bonus:0,maxWin:0,awards:0,features:[0,0,0],featuresPaid:[0,0,0],batches:[]}
 const labels=['RED','BLUE','GREEN']
 for(let i=1;i<=10;i++){
- const a=JSON.parse(fs.readFileSync(new URL((latest?'':'before/')+'batch-'+i+'.json',place)))
- if(latest){
-   assert.ok(a.site.endsWith('festival-ebb87ffb'))
-   assert.equal(a.flight,true)
-   assert.deepEqual(a.skips,[])
-   assert.equal(a.sounds.filter(e=>e[2]==='spin'&&e[1]==='BaseGame').length,100)
- }
- assert.equal(a.version,'3.8.8');assert.equal(a.clips,22);assert.equal(a.id,i)
+ const a=JSON.parse(fs.readFileSync(new URL('batch-'+i+'.json',place)))
+ assert.ok(a.site.endsWith(version))
+ assert.equal(a.flight,true)
+ assert.deepEqual(a.skips,[])
+ assert.equal(a.sounds.filter(e=>e[2]==='spin'&&e[1]==='BaseGame').length,100)
+ assert.equal(a.version,'3.8.8');assert.equal(a.clips,Number(clips));assert.equal(a.id,i)
  assert.deepEqual(a.errors,[]);assert.equal(a.rows.length,100)
  const starts=a.events.filter(e=>e[1]==='Spin')
  assert.equal(starts.length,100);assert.equal(a.events.at(-1)[1],'Panelsummary')
